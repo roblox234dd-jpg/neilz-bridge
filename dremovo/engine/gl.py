@@ -143,8 +143,9 @@ class Renderer:
         ctx.enable(G.DEPTH_TEST); ctx.disable(G.CULL_FACE); ctx.disable(G.BLEND)
         dp = s.prog['depth']; s._u(dp, depthOnly=1, T=0, time=t, wind=L.wind, xf=(0, 0, 0, 1), clipY=-100.); s.envT.use(0)
         for i in range(2):
+            s.sh[i].use(); s.sh[i].clear(depth=1.)
             if kp[3] > .5 and i: break
-            s.sh[i].use(); s.sh[i].clear(depth=1.); s._m(dp, 'SMVP', SM[i])
+            s._m(dp, 'SMVP', SM[i])
             for b in env:
                 if getattr(b, 'cast', True) and _vis(SM[i], b): b.vao['depth'].render()
             for c in chars:
