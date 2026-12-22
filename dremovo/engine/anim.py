@@ -72,7 +72,7 @@ class Walk:
             while i + 1 < len(K) and ph >= (K[i] + K[i + 1]) / 2 + .02: i += 1
             c = [q for q in ((K[j], K[j + 1]) for j in range(len(K) - 1))]; pos, y, pit = K[0], 0., 0.
             for a, b in c:
-                m = (a + b) / 2; hw = .38 * (b - a) / 2 * (1 + .25 * s.run); g = (ph - (m - hw)) / (2 * hw)
+                hw = .38 * (b - a) / 2 * (1 + .25 * s.run); m = (a + b) / 2 if b - a > 1 else (a + .24 if a == 0 else b - .22); g = (ph - (m - hw)) / (2 * hw)
                 if g <= 0: pre = np.clip((ph - (m - hw) + .34) / .34, 0, 1); pit = .75 * pre ** 1.5 * w; break
                 if g < 1: pos = a + (b - a) * sm(g * .96 + .02); y = (.060 + .10 * s.run) * np.sin(g * np.pi) ** 1.1 * (b - a) / 2; pit = (.75 * (1 - g) ** 1.6 - .36 * np.clip((g - .45) / .55, 0, 1)) * w; break
                 pos = b; pit = -.36 * np.clip(1 - (ph - (m + hw)) / .12, 0, 1) * w if ph < m + hw + .12 else 0.
@@ -87,6 +87,9 @@ class Act:
     """one performance of one character inside a shot"""
     def __init__(s, M, at=(0, 0, 0), base='stand', poses=(), expr=(), gaze=(), say=(), walk=None, seed=0, yaw=None, y=0., damp=None, eyes=1., blink=True, head=1., lamp=None, still=0.):
         s.M, s.at, s.base, s.poses, s.expr, s.gaze, s.say, s.walk, s.seed, s.yaw, s.y, s.eyes, s.blink, s.headk, s.still = M, at, base, list(poses), list(expr), list(gaze), list(say), walk, seed + M.idx * 7, yaw, y, eyes, blink, head, still; b = M.style['bounce']; s.z = damp or np.clip(1.02 - .34 * b, .5, .95)
+    def eyept(s, t):
+        """rough eye position, used as a gaze target by the others"""
+        y = kf(t, *s.yaw) if s.yaw else s.at[2]; d = s.walk.dist(t) if s.walk else 0.; h = s.M.sk.chin[1] + .42 * s.M.sk.H; h = h if s.base != 'sit' else h - s.M.J['hips'][1] + .60; R = Ry(y); return R @ np.array([0, 0, d + .06]) + np.array([s.at[0], s.y + h, s.at[1]])
     def bake(s, t0, t1, resolve):
         """resolve(target) -> world point. returns frames list of (Pose, expr)"""
         M = s.M; n = int(round((t1 - t0) * FPS)); T = t0 + np.arange(n) / FPS; bf = (lambda: sit(M)) if s.base == 'sit' else (lambda: stand(M)); KP = []; prev = bf()
@@ -115,7 +118,7 @@ class Act:
             b = M.style['bounce']; P['head'] = P['head'] + np.array([-.055 * es[i] + .03 * np.sin(t * 7.) * es[i], .025 * np.sin(t * 3.1) * es[i], .03 * np.sin(t * 2.3 + 1) * es[i]]) * b ** .5; P['chest'] = P['chest'] + np.array([-.018, 0, 0]) * es[i] * b
             C.append(P); w = 0.; v = np.zeros(2)
             if s.gaze:
-                y = yaw0[i]; R = Ry(y); ps_ = R @ P['pos'] + np.array([s.at[0], s.y, s.at[1]]); hy = M.sk.chin[1] + .45 * M.sk.H - M.J['hips'][1]; pit = P['hips'][0] + P['spine'][0] + P['chest'][0]; hd = ps_ + R @ np.array([0, hy * np.cos(pit * .7), hy * np.sin(pit * .7) + .02]); j = max([q for q in range(len(s.gaze)) if s.gaze[q][0] <= t] or [0]); tg = resolve(s.gaze[j][1])
+                y = yaw0[i]; R = Ry(y); ps_ = R @ P['pos'] + np.array([s.at[0], s.y, s.at[1]]); hy = M.sk.chin[1] + .45 * M.sk.H - M.J['hips'][1]; pit = P['hips'][0] + P['spine'][0] + P['chest'][0]; hd = ps_ + R @ np.array([0, hy * np.cos(pit * .7), hy * np.sin(pit * .7) + .02]); j = max([q for q in range(len(s.gaze)) if s.gaze[q][0] <= t] or [0]); tg = resolve(s.gaze[j][1], t)
                 if tg is not None: d = R.T @ (np.asarray(tg, float) - hd); bodyyaw = P['hips'][1] + P['spine'][1] + P['chest'][1]; v = np.array([np.arctan2(d[0], d[2]) - bodyyaw, -np.arctan2(d[1], np.hypot(d[0], d[2])) - pit]); v[0] = (v[0] + np.pi) % (2 * np.pi) - np.pi
             tot[i] = v
         if s.gaze: lag = np.clip(tot, [-1.25, -.75], [1.25, .75]) * [.78, .72] * s.headk; look = spring(np.vstack([lag[:1], lag[:-1]]), 2.3, .82)
@@ -126,7 +129,7 @@ class Act:
             if s.gaze: P['neck'] = P['neck'] + np.array([look[i, 1] * .38, look[i, 0] * .38, 0]); h = h + np.array([look[i, 1] * .62, look[i, 0] * .62, -.06 * look[i, 0]]); P['head'] = h
             E = {}
             for k in keys:
-                val = [(a, e.get(k, FD.get(k, 0.))) for a, e in s.expr]; j = max([q for q in range(len(val)) if val[q][0] <= t] or [0]); d = .16 if len(s.expr[j]) < 3 else s.expr[j][2]; p0 = val[j - 1][1] if j else val[0][1]; E[k] = p0 + (val[j][1] - p0) * sm((t - val[j][0]) / d)
+                val = [(a, e.get(k, FD.get(k, 0.))) for a, e in [q[:2] for q in s.expr]]; j = max([q for q in range(len(val)) if val[q][0] <= t] or [0]); d = .16 if len(s.expr[j]) < 3 else s.expr[j][2]; p0 = val[j - 1][1] if j else val[0][1]; E[k] = p0 + (val[j][1] - p0) * sm((t - val[j][0]) / d)
             if s.gaze: r = tot[i] - look[i]; E['lx'] = float(np.clip(E.get('lx', 0) + r[0] * 1.5, -1, 1)); E['ly'] = float(np.clip(E.get('ly', 0) - r[1] * 1.5, -1, 1))
             E['lx'] = E.get('lx', 0) + .05 * np.sin(t * 2.9 + ph[2]) * (np.sin(t * .9) > .2) * st; m = mw[i]
             if m > 0: q = .35 + .65 * min(1, env[i] * 1.5); lau = E.get('laugh', 0.); E['mo'] = E.get('mo', 0) * (1 - q) + np.clip(mouth[i, 0] * 1.05 + lau * .22 * env[i], 0, 1.1) * q; E['mw'] = E.get('mw', FD.get('mw', .45)) * .35 + mouth[i, 1] * .65; E['mr'] = E.get('mr', 0) * .3 + mouth[i, 2] * .8

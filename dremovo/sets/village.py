@@ -42,7 +42,7 @@ def build(R, light=False):
     return dict(env=B_, posts=G)
 
 
-DAY = dict(key=(-.45, .72, .55, 0), keyC=(.98, .90, .80), ambS=(.50, .54, .60), ambG=(.30, .26, .22), rimC=(.62, .64, .70), fogC=(.66, .69, .73, .021), fogP=(.10, 0., 5., .5), fogS=(.22, .16, .08), sky=0, skyGain=1., shStr=.62, shSoft=5., wet=.50, emis=1.5, sat=1.12, contrast=1.07, vig=.32, bloom=.55, wind=(.10, 0, .05), shadowR=4., shadowFar=30., tintS=(.96, .98, 1.05), tintH=(1.03, 1., .95))
+DAY = dict(key=(-.45, .72, .55, 0), keyC=(1.14, 1.03, .90), ambS=(.54, .58, .64), ambG=(.30, .26, .22), rimC=(.62, .64, .70), fogC=(.66, .69, .73, .021), fogP=(.10, 0., 5., .5), fogS=(.22, .16, .08), sky=0, skyGain=1., shStr=.62, shSoft=5., wet=.50, emis=1.5, sat=1.12, contrast=1.07, vig=.32, bloom=.55, wind=(.10, 0, .05), shadowR=4., shadowFar=30., tintS=(.96, .98, 1.05), tintH=(1.03, 1., .95))
 SUNSET = dict(key=(-.62, .22, -.60, 0), keyC=(1.9, .95, .42), ambS=(.42, .34, .46), ambG=(.24, .17, .17), rimC=(1.2, .62, .34), fogC=(.66, .38, .32, .020), fogP=(.09, 0., 6., 1.), fogS=(.9, .42, .12), sky=1, skyGain=1.05, sunC=(1.4, .7, .3), shStr=.9, shSoft=3., wet=.56, emis=3.6, sat=1.12, contrast=1.08, vig=.42, bloom=.9, wind=(.13, 0, .05), shadowR=8., shadowFar=36.)
 NIGHT = dict(key=(.40, .60, .35, 0), keyC=(.16, .22, .36), ambS=(.075, .10, .18), ambG=(.035, .04, .06), rimC=(.20, .28, .46), fogC=(.055, .08, .14, .026), fogP=(.09, 0., 4., .4), fogS=(.02, .03, .05), sky=2, skyGain=1.1, shStr=.8, wet=.56, emis=4.2, expo=1.15, sat=1.05, vig=.5, bloom=1.1, eyeGlow=.18, wind=(.08, 0, .03))
 def look_(kind='day', posts=None, **k):

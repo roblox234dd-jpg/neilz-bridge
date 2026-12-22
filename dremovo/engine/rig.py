@@ -6,6 +6,7 @@ FING = ['th', 'ix', 'md', 'rg', 'pk']
 BONES = ['hips', 'spine', 'chest', 'neck', 'head']
 for S in 'LR': BONES += ['clav' + S, 'uarm' + S, 'farm' + S, 'hand' + S] + [f + str(i) + S for f in FING for i in (1, 2)]
 for S in 'LR': BONES += ['thigh' + S, 'shin' + S, 'foot' + S, 'toe' + S]
+BONES += ['elbL', 'elbR', 'kneL', 'kneR']      # half joints: keep the volume of a sharply bent elbow or knee
 B = {n: i for i, n in enumerate(BONES)}; NB = len(BONES)
 nz = lambda v: v / (np.linalg.norm(v) + 1e-12)
 
@@ -26,6 +27,7 @@ class Skel:
             for k, (l, q) in off.items(): J[k + '1' + S] = w + f * hl * l + z * hl * q; J[k + '2' + S] = J[k + '1' + S] + f * hl * .22
             J['th1' + S] = w + f * hl * .16 + z * hl * .17 + pn * hl * .05; J['th2' + S] = J['th1' + S] + nz(f * .72 + z * .62 + pn * .2) * hl * .22
             J['thigh' + S] = np.array([hipw * sg, leg, 0]); J['shin' + S] = np.array([hipw * sg * .92, leg * .53, .006]); J['foot' + S] = np.array([hipw * sg * .88, .075, -.012]); J['toe' + S] = np.array([hipw * sg * .92, .02, .10])
+        for S in 'LR': J['elb' + S] = J['farm' + S]; J['kne' + S] = J['shin' + S]
         s.J = J; s.rest = np.array([J[n] for n in BONES]); s.D = D; s.leg = leg; s.tl = leg * .47; s.sl = np.linalg.norm(J['shinL'] - J['footL']); s.tl = np.linalg.norm(J['thighL'] - J['shinL'])
         s.pn = np.array([-np.sin(a), -np.cos(a), 0])
 
@@ -90,8 +92,21 @@ def solve(sk, P, scale=1.):
         hp = child('hips', 'thigh' + S); fr = P['frot' + S]; Rf = eul(*fr); A = P['foot' + S] + Rf @ (J['foot' + S] * [0, 1, 0]) - Rf @ np.array([0, 0, 0]); yaw = P['hips'][1] * .5 + fr[1] * .5 + P['knee' + S][0] * sg
         K, An = ik(hp, A, sk.tl, sk.sl, Ry(yaw) @ np.array([0, .12, 1.])); hx = Ry(yaw) @ np.array([1., 0, 0]); F0t = frame(J['shin' + S] - J['thigh' + S], np.array([1., 0, 0])); F0s = frame(J['foot' + S] - J['shin' + S], np.array([1., 0, 0]))
         put('thigh' + S, frame(K - hp, hx) @ F0t.T, hp); put('shin' + S, frame(An - K, hx) @ F0s.T, K); put('foot' + S, Rf, An); put('toe' + S, Rf @ eul(-P['toe' + S][0], 0, 0), child('foot' + S, 'toe' + S))
+    for S in 'LR':
+        for j, a_, b_ in (('elb', 'uarm', 'farm'), ('kne', 'thigh', 'shin')):
+            Ra, Rb = R[B[a_ + S]], R[B[b_ + S]]; Q = Ra + Rb; x = nz(Q[:, 0]); y = nz(Q[:, 1] - x * (Q[:, 1] @ x)); put(j + S, np.stack([x, y, np.cross(x, y)], 1), T[B[b_ + S]])
     for n, i in B.items(): G[i, :, :3] = R[i]; G[i, :, 3] = T[i] - R[i] @ J[n]
     return G
+
+
+def halfjoints(m, sk, g=1.):
+    """re-weight limbs: wide three-segment bend instead of a two-bone collapse"""
+    b, w, v = m['b'].copy(), m['w'].copy(), m['v'].astype(float); J = sk.J; ss = lambda x: (lambda u: u * u * (3 - 2 * u))(np.clip(x, 0, 1))
+    for S in 'LR':
+        for j, a_, b_, c_, hw in (('elb', 'uarm', 'farm', 'hand', .056 * g ** .5), ('kne', 'thigh', 'shin', 'foot', .075)):
+            ia, ib = B[a_ + S], B[b_ + S]; wa, wb = ((b == q) * w for q in (ia, ib)); tot = wa.sum(1) + wb.sum(1); k = tot > .97; E = J[b_ + S]; d = nz(nz(J[c_ + S] - E) + nz(E - J[a_ + S])); x = (v @ d - E @ d) / hw; k &= np.abs(x) < 3.4
+            md = 1 - ss(np.abs(x)); nb_ = np.stack([np.full(len(v), ia), np.full(len(v), ib), np.full(len(v), B[j + S]), np.zeros(len(v), int)], 1); nw = np.stack([(1 - md) * (x < 0), (1 - md) * (x >= 0), md, 0 * md], 1); b[k] = nb_[k]; w[k] = nw[k]
+    m['b'], m['w'] = b.astype(m['b'].dtype), w.astype(m['w'].dtype); return m
 
 
 def _axis(a, th):
@@ -125,7 +140,7 @@ def _sim(X, V, T, LN, st, dm, gv, wd, dt, cap, free, sub, hc, rd, hm, rl):
         for c in range(nc):
             X[c, 0] = T[c, 0]
             for k in range(1, K):
-                u = k / (K - 1.); s = st[c] * (1 - .82 * u) ** 1.5
+                u = k / (K - 1.); s = st[c] * (1 - .66 * u) ** 1.5 + 9.
                 for r in range(3):
                     V[c, k, r] = V[c, k, r] * (1 - dm[c] * h) + (gv[c, r] + wd[c, k, r] * u + (T[c, k, r] - X[c, k, r]) * s) * h
                     X[c, k, r] += V[c, k, r] * h
@@ -162,9 +177,11 @@ class Chains:
         """rest clearance of every node to every body capsule"""
         a, b = caps[:, :3], caps[:, 3:6]; d = b - a; q = s.P[:, :, None] - a; t = np.clip((q * d).sum(-1) / ((d * d).sum(-1) + 1e-9), 0, 1); s.rl = np.linalg.norm(q - d * t[..., None], axis=-1) * .985
     def step(s, G, dt, wind=(0, 0, 0), t=0., caps=None, warp=False):
+        if not hasattr(s, 'inr'): s.inr = (np.where(s.hm > 0, np.clip(s.LN.sum(1) * 1.3, .10, .42), .42))[:, None, None]      # short locks must not fly up on a quick turn
         g = G[s.bn]; T = np.einsum('cij,ckj->cki', g[:, :, :3], s.P) + g[:, None, :, 3]
-        if s.X is None or warp or np.abs(T[:, 0] - s.X[:, 0]).max() > .6: s.X = T.copy(); s.V = np.zeros_like(T)
+        if s.X is None or warp or np.abs(T[:, 0] - s.X[:, 0]).max() > .6: s.X = T.copy(); s.V = np.zeros_like(T); s.Tp = T.copy(); s.VT = np.zeros_like(T)
+        VT = (T - s.Tp) / dt; s.X += T - s.Tp; s.V -= s.inr * np.clip(VT - s.VT, -.7, .7); s.Tp = T.copy(); s.VT = VT   # simulate in the moving frame: acceleration becomes inertia, steady motion does not drag
         ph = np.arange(len(T)) * 1.7; gust = .55 + .45 * np.sin(t * 1.3 + ph * .13) * np.sin(t * .53 + 1.) ; w = np.asarray(wind, float) * 14
-        wd = (w[None, None] * gust[:, None, None] * (1 + .5 * np.sin(t * 5.1 + ph[:, None] + np.arange(s.K) * .9))[..., None]) + (np.linalg.norm(w) * .22 * np.sin(t * 3.7 + ph * 2.3))[:, None, None] * np.array([0, .2, 1.])
+        wd = (w[None, None] * gust[:, None, None] * (1 + .5 * np.sin(t * 5.1 + ph[:, None] + np.arange(s.K) * .9))[..., None]) - VT * .22 + (np.linalg.norm(w) * .22 * np.sin(t * 3.7 + ph * 2.3))[:, None, None] * np.array([0, .2, 1.])
         gv = s.gr[:, None] * (np.array([0, -9.8, 0]) - g[:, :, :3] @ np.array([0, -9.8, 0])); hc = np.einsum('cij,j->ci', g[:, :, :3], s.hc0) + g[:, :, 3]; cp = np.zeros((0, 8)) if caps is None else np.asarray(caps, float); _sim(s.X, s.V, T, s.LN, s.st, s.dm, gv, wd, dt, cp, s.cl, 4, hc, s.d0, s.hm, s.rl)
         s.disp = (s.X - T).astype('f4'); return s.disp

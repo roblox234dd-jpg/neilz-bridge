@@ -1,5 +1,6 @@
 """Runtime character: pose -> collision-safe IK -> chains -> skin -> GPU, plus live face texture."""
 import numpy as np, moderngl
+from scipy.spatial import cKDTree
 from .rig import *
 from .face import Face
 from .gl import Batch, CharDraw
@@ -26,6 +27,14 @@ class Actor:
         J = M.J; t, hp = s.hw; s.legr = (.074 * M.B.g ** .5, .056 * M.B.g ** .5, .050 * M.B.g ** .5); s.rest_limits()
 
     def rest_limits(s): s.M.ch.limits(s.caps(s.G0))
+
+    def sit(s, seat=None):
+        """seat: (x, z, y, r) of the stool or None. Coat skirts follow the thighs and shins instead of hanging through the seat"""
+        s.seat = seat
+        if seat is None or getattr(s, 'm_sit', None) is not None: return
+        m = dict(s.M.mesh); J = s.M.J; bn = s.M.ch.bn; v = m['v']; on = (m['c0'] >= 0) & (bn[np.maximum(m['c0'], 0)] == B['hips']) & (v[:, 1] < J['hips'][1] + .06); ss = lambda x: (lambda u: u * u * (3 - 2 * u))(np.clip(x, 0, 1)); hy, ky = J['hips'][1], J['shinL'][1]
+        th = ss((hy + .03 - v[:, 1]) / .13); sh = ss((ky + .05 - v[:, 1]) / .11); l = ss(v[:, 0] / .15 + .5); W = np.stack([1 - th, th * (1 - sh), th * sh], 1); b = m['b'].copy(); w = m['w'].copy(); c0 = m['c0'].copy(); side = np.where(v[:, 0] > 0, 1, 0); T = np.where(side, B['thighL'], B['thighR']); S_ = np.where(side, B['shinL'], B['shinR']); O = np.where(side, B['thighR'], B['thighL']); q = np.where(side, l, 1 - l)
+        bb = np.stack([np.full(len(v), B['hips']), T, O, S_], 1); ww = np.stack([W[:, 0], W[:, 1] * q, W[:, 1] * (1 - q), W[:, 2]], 1); b[on] = bb[on]; w[on] = ww[on]; c0[on] = -1; c1 = m['c1'].copy(); c1[on] = -1; m['b'], m['w'], m['c0'], m['c1'] = b.astype(m['b'].dtype), w.astype(m['w'].dtype), c0, c1; s.m_sit = m; s.low = np.where(v[:, 1] < hy + .02)[0]
 
     def caps(s, G):
         """world capsules: x0,x1,radius,mask"""
@@ -59,15 +68,56 @@ class Actor:
             G = solve(s.sk, P)
         return G
 
+    def _pick(s):
+        m = s.M.mesh; b, w = m['b'], m['w']; s.pk = {}; k = lambda names: np.isin(b, [B[n] for n in names]) * w; F = ('th', 'ix', 'md', 'rg', 'pk')
+        for S in 'LR':
+            for key, names, step in (('arm' + S, ['farm' + S, 'hand' + S] + [f + str(i) + S for f in F for i in (1, 2)], 5), ('foot' + S, ['foot' + S, 'toe' + S], 4)): i = np.where(k(names).sum(1) > .75)[0][::step]; s.pk[key] = (np.c_[m['v'][i], np.ones(len(i))], b[i].astype(int), w[i] / w[i].sum(1, keepdims=True))
+
+        t = np.isin(b, [B[n] for n in ('hips', 'spine', 'chest', 'clavL', 'clavR', 'thighL', 'thighR')]) * w; i = np.where((t.sum(1) > .8) & (m['c0'] < 0))[0][::9]; s.pk['tor'] = (np.c_[m['v'][i], np.ones(len(i))], b[i].astype(int), w[i] / w[i].sum(1, keepdims=True)); s.tn = m['n'][i].astype(float)
+        for S in 'LR': i = np.where(k(['hand' + S] + [f + str(i) + S for f in F for i in (1, 2)]).sum(1) > .75)[0][::4]; s.pk['hand' + S] = (np.c_[m['v'][i], np.ones(len(i))], b[i].astype(int), w[i] / w[i].sum(1, keepdims=True))
+
+    def _pos(s, key, G): v, b, w = s.pk[key]; return np.einsum('ijkl,il,ij->ik', G[b], v, w)
+
+    def contact(s, P, G, table, ground):
+        """exact contact: no vertex of a sleeve, a hand or a shoe may end up inside the table top or the ground"""
+        if not hasattr(s, 'pk'): s._pick()
+        for it in range(4):
+            bad = 0.; T = s._pos('tor', G); v_, b_, w_ = s.pk['tor']; N = np.einsum('ijkl,il,ij->ik', G[b_][..., :3], s.tn, w_); N /= np.linalg.norm(N, axis=1, keepdims=True) + 1e-9; tree = cKDTree(T)
+            for S, sg in (('L', 1.), ('R', -1.)):
+                h = s._pos('hand' + S, G); d, i = tree.query(h, k=3, distance_upper_bound=.075); ok = np.isfinite(d).all(1)
+                if ok.any():
+                    q = -((h[ok][:, None] - T[i[ok]]) * N[i[ok]]).sum(2); mn = q.min(1); j = mn.argmax()
+                    if mn[j] > .001: n = N[i[ok][j]].mean(0); d = float(mn[j]); bad = max(bad, d); P['arm' + S] = P['arm' + S] + G[B['chest'], :, :3].T @ (n * d * .9) * [sg, 1, 1]
+                if table is not None:
+                    q = s._pos('arm' + S, G); HT, RT = table; k = (np.hypot(q[:, 0], q[:, 2]) < RT + .008) & (q[:, 1] < HT + .003) & (q[:, 1] > HT - .13)
+                    if k.any(): d = float((HT + .004 - q[k, 1]).max()); bad = max(bad, d); P['arm' + S] = P['arm' + S] + G[B['chest'], :, :3].T @ np.array([0, d * 1.08, 0]) * [sg, 1, 1]
+                if ground and it < 2:
+                    y = s._pos('foot' + S, G)[:, 1].min()
+                    if y < -.002: bad = max(bad, -y); P['foot' + S] = P['foot' + S] + np.array([0, -y, 0])
+            if bad < .0015: break
+            G = solve(s.sk, P)
+        return G
+
     def update(s, P, E, t, dt=1 / 24, wind=(0, 0, 0), warp=False, clear=True, draw=True, extra=None):
         G = solve(s.sk, P)
         if clear: G = s.clear(P, G)
+        if getattr(s, 'table', None) is not None or getattr(s, 'ground', False): G = s.contact(P, G, s.table, s.ground)
         s.G = G; C = s.caps(G)
         if extra is not None and len(extra): C = np.r_[C, extra]
         s.C = C; disp = s.M.ch.step(G, dt, wind, t, C, warp)
         if not draw: return
-        m = s.m; g = G.astype('f4'); skin(m['v'], m['n'], m['b'], m['w'], g, m['c0'], m['c1'], m['ct'], m['cb'], disp, Chains.K, s.ov, s.on); s.body.set(s.ov, s.on); h = s.M.hm; v = h['v'] + h['jaw'] * np.float32(min(1.2, E.get('mo', 0.)) * .75)
-        skin(v, h['n'], h['b'], h['w'], g, h['c0'], h['c1'], h['ct'], h['cb'], disp, Chains.K, s.fov, s.fon); s.face.set(s.fov, s.fon); E = dict(E); E['t'] = t; s.ft.write(s.F.draw(E).tobytes()); s.ft.build_mipmaps(); s.ft.filter = (moderngl.LINEAR_MIPMAP_LINEAR, moderngl.LINEAR)
+        seat = getattr(s, 'seat', None); m = s.m if seat is None else s.m_sit; g = G.astype('f4'); skin(m['v'], m['n'], m['b'], m['w'], g, m['c0'], m['c1'], m['ct'], m['cb'], disp, Chains.K, s.ov, s.on)
+        if seat is not None: q = s.ov[s.low]; k = np.hypot(q[:, 0] - seat[0], q[:, 2] - seat[1]) < seat[3] + .03; q[k, 1] = np.maximum(q[k, 1], seat[2] + .004); s.ov[s.low] = q
+        if getattr(s, 'headless', False):
+            if getattr(s, 'hmask', None) is None: s.hmask = np.where((np.isin(m['b'], [B['head']]) * m['w']).sum(1) > .05)[0]
+            s.ov[s.hmask] = s.world('chest', s.M.J['chest'])
+        s.cd.face = None if getattr(s, 'headless', False) else s.face
+        pr = getattr(s, 'press', None)
+        if pr: r = np.hypot(s.ov[:, 0], s.ov[:, 2]); q = (r < pr[1]) & (s.ov[:, 1] < pr[0] + .003) & (s.ov[:, 1] > pr[0] - .14); s.ov[q, 1] = pr[0] + .003
+        s.body.set(s.ov, s.on); h = s.M.hm; v = h['v'] + h['jaw'] * np.float32(min(1.2, E.get('mo', 0.)) * .75)
+        skin(v, h['n'], h['b'], h['w'], g, h['c0'], h['c1'], h['ct'], h['cb'], disp, Chains.K, s.fov, s.fon)
+        if pr: r = np.hypot(s.fov[:, 0], s.fov[:, 2]); q = (r < pr[1]) & (s.fov[:, 1] < pr[0] + .004) & (s.fov[:, 1] > pr[0] - .14); s.fov[q, 1] = pr[0] + .004
+        s.face.set(s.fov, s.fon); E = dict(E); E['t'] = t; s.ft.write(s.F.draw(E).tobytes()); s.ft.build_mipmaps(); s.ft.filter = (moderngl.LINEAR_MIPMAP_LINEAR, moderngl.LINEAR)
         hd = G[B['head']]; s.headP = hd[:, :3] @ (s.sk.chin + [0, .50 * s.sk.H, 0]) + hd[:, 3]; s.cd.headP = tuple(s.headP); s.cd.headUp = tuple(hd[:, 1]); s.cd.faceDir = tuple(hd[:, 2])
 
     def world(s, bone, p): g = s.G[B[bone]]; return g[:, :3] @ np.asarray(p) + g[:, 3]

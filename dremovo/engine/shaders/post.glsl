@@ -36,7 +36,13 @@ void main(){
     c+=b*bloomK; c=tone(c); c=pow(c,vec3(1./2.05));
     float l=dot(c,vec3(.299,.587,.114)); c=mix(vec3(l),c,sat); c=(c-.5)*contrast+.5; c=c*gain+lift*(1.-c);
     c*=mix(tintS,tintH,smoothstep(.05,.85,l)); 
-    float v=1.-vig*smoothstep(.12,.62,dot(d*vec2(1.,.8),d*vec2(1.,.8))*2.2); c*=v;
-    float g=ign(gl_FragCoord.xy+floor(time*24.)*vec2(37.,17.))+ign(gl_FragCoord.yx*1.3+floor(time*24.)*vec2(11.,53.))-1.; c+=g*grain*(1.-.5*l);
+    float v=1.-vig*smoothstep(.02,1.02,dot(d*vec2(1.,.85),d*vec2(1.,.85))*2.3); c*=v;
     c=mix(c,fadeC,fade); O=vec4(clamp(c,0.,1.),1.); }
+  else if(mode==9){ // fxaa + film grain
+    vec3 W=vec3(.299,.587,.114); vec3 m=texture(A,uv).rgb; float lm=dot(m,W), a=dot(texture(A,uv+vec2(-1,-1)*px).rgb,W), b=dot(texture(A,uv+vec2(1,-1)*px).rgb,W), c_=dot(texture(A,uv+vec2(-1,1)*px).rgb,W), d_=dot(texture(A,uv+vec2(1,1)*px).rgb,W);
+    float lo=min(lm,min(min(a,b),min(c_,d_))), hi=max(lm,max(max(a,b),max(c_,d_))); vec3 c=m;
+    if(hi-lo>max(.035,hi*.10)){ vec2 dir=vec2(-((a+b)-(c_+d_)),(a+c_)-(b+d_)); float r=max((a+b+c_+d_)*.03,1./128.); dir=clamp(dir/(min(abs(dir.x),abs(dir.y))+r),-8.,8.)*px;
+      vec3 A1=.5*(texture(A,uv+dir*(-1./6.)).rgb+texture(A,uv+dir*(1./6.)).rgb); vec3 B1=A1*.5+.25*(texture(A,uv-dir*.5).rgb+texture(A,uv+dir*.5).rgb); float lb=dot(B1,W); c=(lb<lo||lb>hi)?A1:B1; }
+    uvec2 q=uvec2(gl_FragCoord.xy)+uvec2(uint(time*24.)*1973u,uint(time*24.)*9277u); uint h=q.x*1664525u+q.y*22695477u; h^=h>>15; h*=2246822519u; h^=h>>13; h*=3266489917u; h^=h>>16; float g=float(h&65535u)/65535.; h=h*1103515245u+12345u; g+=float((h>>8)&65535u)/65535.-1.;
+    c+=g*grain*(1.-.5*dot(c,W)); O=vec4(clamp(c,0.,1.),1.); }
 }

@@ -102,6 +102,7 @@ class Renderer:
         s.h0, s.h1, s.ao0, s.ao1 = tx(hw), tx(hw), tx(hw, 1), tx(hw, 1)
         s.bl = [tx((max(w >> i, 8), max(h >> i, 8))) for i in range(1, 7)]; s.bu = [tx((max(w >> i, 8), max(h >> i, 8))) for i in range(1, 7)]
         s.out = tx((w, h), 3, 'f1'); s.sh = []
+        s.pre = tx((w, h), 3, 'f1'); s.sh = []
         for sz in (shadow, shadow):
             d = ctx.depth_texture((sz, sz)); d.compare_func = '<='; d.filter = (moderngl.LINEAR, moderngl.LINEAR); d.repeat_x = d.repeat_y = False; s.sh.append(ctx.framebuffer(depth_attachment=d))
         s.skies = []; s.noise = None; s.black = ctx.texture((1, 1), 4, b'\0' * 4); s.envT = s.charT = None
@@ -227,7 +228,8 @@ class Renderer:
         for i in range(1, 6): s._p(s.bl[i], 4, s.bl[i - 1])
         s._p(s.bu[5], 4, s.bl[5])
         for i in range(4, -1, -1): s._p(s.bu[i], 5, s.bu[i + 1], s.bl[i], Q=(.55, 0, 0, 0))
-        s._p(s.out, 8, s.hdr2, s.bu[0], time=float(t), lift=L.lift, gain=L.gain, tintS=L.tintS, tintH=L.tintH, sat=L.sat, contrast=L.contrast, vig=L.vig, grain=L.grain, expo=L.expo, bloomK=L.bloom * .16, ca=L.ca, fade=L.fade, fadeC=L.fadeC)
+        s._p(s.pre, 8, s.hdr2, s.bu[0], time=float(t), lift=L.lift, gain=L.gain, tintS=L.tintS, tintH=L.tintH, sat=L.sat, contrast=L.contrast, vig=L.vig, grain=L.grain, expo=L.expo, bloomK=L.bloom * .16, ca=L.ca, fade=L.fade, fadeC=L.fadeC)
+        s._p(s.out, 9, s.pre, time=float(t), grain=L.grain)
         a = np.frombuffer(s.out.read(components=3, alignment=1), 'u1').reshape(h, w, 3)
         return a[::-1]
 

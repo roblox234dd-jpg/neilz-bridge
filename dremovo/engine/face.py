@@ -29,8 +29,9 @@ class Face:
         A = lambda **q: skia.Paint(AntiAlias=True, **q)
         sk = np.array(S['skin']); dark = sk * [.78, .50, .48]
         # blush
+        solo = E.get('solo', 0) > .5
         for sg in (-1, 1):
-            a = E['blush']
+            a = E['blush'] * (not solo)
             if a > .01:
                 x, y = sg * .215, .252; sh = skia.GradientShader.MakeRadial((x, y), .098, [col(S['cheekc'], min(a, 1) * .62), col(S['cheekc'], a * .22), col(S['cheekc'], 0)], [0, .55, 1]); c.save(); c.translate(0, y); c.scale(1, .55); c.translate(0, -y); c.drawCircle(x, y, .098, A(Shader=sh)); c.restore()
                 if a > .55:
@@ -44,6 +45,7 @@ class Face:
         for sg, o, by, ba in ((1, E['oL'], E['byL'], E['baL']), (-1, E['oR'], E['byR'], E['baR'])):
             c.save(); c.translate(sg * S['ex'], S['ey']); c.scale(sg, 1); s._eye(c, E, S, A, sg, o * S['lid'] if o > .5 else o * S['lid'], by, ba); c.restore()
         if S['mole']: c.drawCircle(S['mole'][0], S['mole'][1], .0085, A(Color4f=col((.30, .16, .14), .95)))
+        if solo: c.restore(); return sf.toarray(colorType=skia.kRGBA_8888_ColorType)
         # nose
         nw = E['nosew']; ns = S['noses']; nc = np.array(S['nosec']); q = _soft([(-.036 * ns, .238), (-.020 * ns, .268), (.012 * ns, .272), (.038 * ns, .240), (.014 * ns, .222), (-.020 * ns, .222), (-.036 * ns, .238)], .35); c.drawPath(_path(q), A(Color4f=col(nc, .50))); c.drawPath(_path(_strip(_soft([(-.020 * ns, .224), (.004, .217), (.026 * ns, .226)], .4), .0030)), A(Color4f=col(dark * .8, .9)))
         if nw > .02:
@@ -78,7 +80,8 @@ class Face:
         t = np.linspace(0, 1, len(u)); th = (.0055 + .0165 * t ** 1.5) * S['lash'] * (.75 + .25 * min(oo, 1)); wing = u[-1] + K([.026, (.004 + .012 * oo) + tl * .25]) * S['lash']; top = _off(u, th); c.drawPath(_path(np.r_[u, [wing], top[::-1]]), A(Color4f=col(ink)))
         for i in range(S['lashn']):     # brush-stroke lashes, separate from the lid line
             j = int(len(u) * (.60 + .16 * i)); p = top[min(j, len(u) - 1)] + [0, .004]; dr = K([.55 + .25 * i, .95 - .3 * i]); dr[1] = dr[1] * oo - (1 - oo) * .5; dr /= np.linalg.norm(dr); q = K([-dr[1], dr[0]]); c.drawPath(_path([p - q * .004, p + dr * .024 * S['lash'], p + q * .004]), A(Color4f=col(ink)))
-        if S['crease'] and oo > .4: cr = _soft(up[1:4] + [0, .036 + .006 * oo], .25); c.drawPath(_path(_strip(cr, .0026 * np.sin(np.linspace(.3, 2.9, len(cr))))), A(Color4f=col(sk * [.66, .42, .42], .9)))
+        if S['crease'] and oo > .4 and not E.get('solo', 0): cr = _soft(up[1:4] + [0, .036 + .006 * oo], .25); c.drawPath(_path(_strip(cr, .0026 * np.sin(np.linspace(.3, 2.9, len(cr))))), A(Color4f=col(sk * [.66, .42, .42], .9)))
+        if E.get('solo', 0) > .5: return
         bl = S['browl']; Y = S['browy'] + by * .050 + .012 * max(oo - 1, 0); an = S['browa'] + ba; B_ = K([[-bl, Y - an * .055], [-bl * .1, Y + (.024 + E['bc'] * .03) - an * .006], [bl * 1.04, Y + an * .030 - .010]]); b = _soft(B_, .35); tb = np.linspace(0, 1, len(b))
         c.drawPath(_path(_strip(b, .0125 * S['browt'] * np.minimum(1, .55 + tb * 3) * (1 - tb ** 2.2 * .92))), A(Color4f=col(S['brow'])))
 

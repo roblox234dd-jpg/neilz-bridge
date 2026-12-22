@@ -138,12 +138,29 @@ def card():
 
 
 def photo():
-    s, c = surf((.62, .55, .44)); c.drawRect(skia.Rect.MakeLTRB(0, 600, N, N), P((.45, .39, .30))); rs = np.random.RandomState(5); H = [330, 380, 300, 350, 400, 310, 360]
-    for i, h in enumerate(H):
-        x = 130 + i * 128; y = 900 - h; c.drawRoundRect(skia.Rect.MakeXYWH(x - 44, y + 90, 88, h - 110), 26, 26, P(np.array([.34, .28, .22]) * rs.uniform(.7, 1.5))); c.drawCircle(x, y + 50, 46, P((.80, .70, .56))); c.drawPath(skia.Path().addArc(skia.Rect.MakeXYWH(x - 50, y - 4, 100, 100), 180, 180), P(np.array([.25, .19, .14]) * rs.uniform(.7, 1.6)))
-        if i != 3: c.drawCircle(x - 15, y + 54, 5, P((.15, .1, .08))); c.drawCircle(x + 15, y + 54, 5, P((.15, .1, .08)))
-        else: [c.drawLine(x - 50 + j * 9, y + 10 + (j % 3) * 16, x + 48 - j * 5, y + 92 - (j % 4) * 14, P((.86, .80, .68), .9, 7)) for j in range(11)]
-    a = arr(s).astype(float); a[..., :3] *= (.82 + .3 * nz_(6, 71)[..., None]); return np.clip(a, 0, 255).astype(np.uint8)
+    """ten-year-old picture: seven children in front of the house. Their hair says who they are; one face is scratched out"""
+    s, c = surf((.66, .59, .47)); rs = np.random.RandomState(5); c.drawRect(skia.Rect.MakeLTRB(0, 640, N, N), P((.47, .41, .31))); d, l = (.27, .21, .15), (.83, .74, .60)
+    c.drawPath(skia.Path().addPoly([skia.Point(300, 330), skia.Point(512, 150), skia.Point(724, 330)], True), P((.40, .33, .25))); c.drawRect(skia.Rect.MakeLTRB(330, 330, 694, 660), P((.50, .43, .33)))
+    for x in (400, 512, 624): c.drawRect(skia.Rect.MakeXYWH(x - 34, 400, 68, 92), P((.80, .72, .56))); c.drawLine(x, 400, x, 492, P(d, .8, 6)); c.drawLine(x - 34, 440, x + 34, 440, P(d, .8, 6))
+    for x, h in ((70, 470), (180, 400), (850, 430), (965, 500)): [c.drawPath(skia.Path().addPoly([skia.Point(x - 70 + k * 12, 660 - k * h * .26), skia.Point(x, 660 - h * .42 - k * h * .26), skia.Point(x + 70 - k * 12, 660 - k * h * .26)], True), P((.42, .36, .27), .9)) for k in range(3)]
+    K = [('buns', 118, 690), ('tall', 252, 610), ('beanie', 385, 735), ('long', 512, 670), ('fringe', 640, 640), ('braid', 770, 655), ('curtain', 902, 625)]
+    for i, (k, x, y) in enumerate(K):
+        t = np.array([.36, .30, .23]) * rs.uniform(.75, 1.45); R_ = 47; H = P(np.array(d) * rs.uniform(.8, 1.5)); c.drawLine(x - 17, y + 205, x - 17, 985, P(np.array(d) * 1.2, 1, 23)); c.drawLine(x + 17, y + 205, x + 17, 985, P(np.array(d) * 1.2, 1, 23)); w = 78 if k in ('long', 'braid', 'buns') else 54
+        c.drawPath(skia.Path().addPoly([skia.Point(x - 34, y + 48), skia.Point(x + 34, y + 48), skia.Point(x + w, y + 230), skia.Point(x - w, y + 230)], True), P(t)); c.drawLine(x - 36, y + 66, x - 62, y + 175, P(t * .9, 1, 24)); c.drawLine(x + 36, y + 66, x + 62, y + 175, P(t * .9, 1, 24)); c.drawCircle(x - 63, y + 184, 13, P(l)); c.drawCircle(x + 63, y + 184, 13, P(l))
+        if k == 'long': c.drawRoundRect(skia.Rect.MakeXYWH(x - 58, y - 48, 116, 190), 50, 50, H)
+        if k == 'buns': c.drawCircle(x - 38, y - 44, 24, H); c.drawCircle(x + 38, y - 44, 24, H)
+        c.drawCircle(x, y, R_, P(l)); c.drawPath(skia.Path().addArc(skia.Rect.MakeXYWH(x - R_ - 4, y - R_ - 6, 2 * R_ + 8, 2 * R_ + 6), 180, 180), H)
+        if k in ('tall',): [c.drawPath(skia.Path().addPoly([skia.Point(x - 48 + j * 16, y - 30), skia.Point(x - 42 + j * 16, y - 74), skia.Point(x - 28 + j * 16, y - 34)], True), H) for j in range(5)]
+        if k in ('fringe', 'buns', 'long', 'braid'): [c.drawPath(skia.Path().addPoly([skia.Point(x - 46 + j * 18, y - 10), skia.Point(x - 26 + j * 18, y - 10), skia.Point(x - 37 + j * 18, y + 12)], True), H) for j in range(5)]
+        if k == 'curtain': c.drawLine(x - 42, y - 8, x - 44, y + 30, P(np.array(d) * 1.2, 1, 14)); c.drawLine(x + 42, y - 8, x + 44, y + 30, P(np.array(d) * 1.2, 1, 14))
+        if k == 'beanie': c.drawRoundRect(skia.Rect.MakeXYWH(x - 54, y - 24, 108, 24), 10, 10, P((.62, .54, .40))); c.drawCircle(x, y - 60, 15, P(l))
+        if k == 'braid': [c.drawCircle(x + 44 + (j % 2) * 5, y + 22 + j * 19, 13, H) for j in range(6)]
+        if k != 'long':
+            for sg in (-1, 1): c.drawCircle(x + sg * 17, y + 9, 5.5, P((.13, .09, .07)))
+            c.drawPath(skia.Path().addArc(skia.Rect.MakeXYWH(x - 15, y + 12, 30, 20), 20, 140), P((.30, .16, .12), 1, 4))
+            if k in ('beanie', 'curtain'): [c.drawCircle(x + sg * 17, y + 9, 14, P((.2, .15, .1), 1, 3.5)) for sg in (-1, 1)]
+        else: [c.drawLine(x - 54 + rs.uniform(-6, 26), y - 40 + rs.uniform(0, 70), x + 54 - rs.uniform(-6, 26), y - 36 + rs.uniform(0, 80), P((.90, .85, .74), .95, rs.uniform(4, 9))) for j in range(17)]
+    a = arr(s).astype(float); a[..., :3] *= (.84 + .26 * nz_(6, 71)[..., None]); g = np.hypot(*(np.mgrid[0:N, 0:N] / N - .5)); a[..., :3] *= np.clip(1.18 - g * .75, .5, 1.1)[..., None]; return np.clip(a, 0, 255).astype(np.uint8)
 
 
 def clock():

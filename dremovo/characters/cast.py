@@ -3,6 +3,7 @@ import numpy as np
 from .build import *
 from .dolltex import Doll
 from .faces import FACES
+from engine.rig import halfjoints
 
 WHITE = (1, 1, 1)
 
@@ -59,10 +60,21 @@ class Model:
             for a in q: d = np.array([np.sin(a), 0, np.cos(a)]); t = np.linspace(.03, .30, 260); f = dist(P, np.c_[t * d[0], np.full(260, max(yy, y - .001)), t * d[2]]); i = np.argmax(f > 0); row.append(d * (t[i] + .0050 - .014 * abs((yy - y) / h) ** 2.5) + [0, yy, 0])
             out.append(row)
         v = np.array(out).reshape(-1, 3); f = grid_f(65, 5); n = normals(v, f); ref = v * [1, 0, 1]; f = orient(v, f, ref); n = normals(v, f); n = _seam_(n, 65, 5); m = fin(v, f, n, c, m=(-1, CLOTH, 0, 0), o=.8); m['c'][:, :3] *= (1 - .11 * (np.sin(np.tile(q, 5) * ribs) > .1))[:, None]; s.add(stick(m, src))
+    def lining(s):
+        """dark ring inside every sleeve opening: one does not look into an empty sleeve"""
+        s.lin = []
+        for S in 'LR':
+            e, h = s.J['farm' + S], s.J['hand' + S]; d = nz(h - e); V, C_ = [], []
+            for m in s.parts:
+                k = int(m['m'][0, 1] + .5)
+                if k in (SKIN, HAIR): continue
+                q = ((m['b'] == B['farm' + S]) * m['w']).sum(1) > .6; V.append(m['v'][q]); C_.append(m['c'][q, :3])
+            v = np.concatenate(V).astype(float); c = np.concatenate(C_); p = (v - e) @ d; end = p.max(); nr = p > end - .010; r = np.linalg.norm((v - e) - p[:, None] * d, axis=1)[nr]; R_ = np.percentile(r, 92) - .0008; x = nz(np.cross(d, [0, 0, 1.])); y = np.cross(d, x); a = np.linspace(0, 2 * np.pi, 33); rr = np.array([R_, R_ * .94, .010]); hh = np.array([end - .0005, end - .0035, end - .012])
+            P = np.concatenate([e + d * hh[i] + (x[None] * np.cos(a)[:, None] + y[None] * np.sin(a)[:, None]) * rr[i] for i in range(3)]); f = orient(P, grid_f(33, 3), np.tile(d, (len(P), 1))); L_ = fin(P, f, np.tile(d, (len(P), 1)), (*(np.clip(np.median(c[nr], 0), 0, 1) * .42), .7), m=(-1, CLOTH, 0, 0), o=0.); s.lin.append(bind(L_, 'farm' + S))
     def finish(s):
         s.add(s.H.build()); s.ch.build(); ps = []
         for m in s.parts: nochain(m); ps.append({k: v for k, v in m.items() if k in ('v', 'n', 'f', 'c', 'uv', 'm', 'o', 'b', 'w', 'c0', 'c1', 'ct', 'cb')})
-        s.mesh = join(ps); s.tex = [d.arr() for d in s.lay]; del s.lay, s.parts, s.solids; return s
+        s.lining(); ps += [{k: v for k, v in nochain(m).items() if k in ps[0]} for m in s.lin]; s.mesh = halfjoints(join(ps), s.sk, s.g); s.tex = [d.arr() for d in s.lay]; del s.lay, s.parts, s.solids; return s
 
 
 from .build import _seam as _seam_
@@ -263,8 +275,8 @@ def vera():
     for q in (2, 3): d[q].line([(-.4, hem + .030), (.4, hem + .030)], .0040, (.98, .93, .78), mul=False); d[q].line([(-.4, hem + .042), (.4, hem + .042)], .0018, (.98, .93, .78), mul=False)
     M.shoes(rgb('8a5a3a'), rgb('3d2a20'), .3, r=.034, sole=.020, shaft=.100, shr=.047); M.pants(rgb('4a3b35'), (sk, sc), .001, r=(.062, .042, .038, .025), wr=0., layer=False, to=1.04, cutoff=.03, hide=hem + .14); M.hands(r=.86); M.neck(.031, (sc,)); M.ears()
     # parted fringe and one thick braid over the shoulder
-    scalp(H, 46, 124, 96, fill=0); curtains(M, [(19, 92, .080), (33, 108, .086), (48, 126, .078), (60, 148, .060)], .038, .066)
-    for i, a in enumerate(np.linspace(70, 290, 15)): tgt = 166; H.lock(np.concatenate([hs(180 + (a - 180) * .7, 20, .0), hs(180 + (a - 180) * .95, 60, .050), hs(a * .55 + tgt * .45, 94, .048), hs(a * .12 + tgt * .88, 112, .020)]), .120, root=.6, thick=.28, prof=(7, .7), n=20)
+    scalp(H, 46, 124, 120, fill=0); curtains(M, [(19, 92, .080), (33, 108, .086), (48, 126, .078), (60, 148, .060)], .038, .066)
+    for i, a in enumerate(np.linspace(70, 290, 15)): tgt = 166; H.lock(np.concatenate([hs(180 + (a - 180) * .7, 20, .0), hs(180 + (a - 180) * .95, 60, .050), hs(a * .55 + tgt * .45, 102, .044), hs(a * .12 + tgt * .88, 122, .020)]), .120, root=.6, thick=.28, prof=(7, .7), n=20)
     ya = J['uarmL'][1]; key = [M.hp(.06, .36, -.37), M.hp(.24, .13, -.385)]; xs = [.098, .092, .084, .078, .074]; ys = [ya + .052, ya + .005, ya - .085, ya - .180, ya - .280]
     for x, y in zip(xs, ys): key.append(np.array([x, y, max(surfz(sc, x, y), -.02) + .024]))
     key[2] = np.array([.092, ya + .062, .020]); bp = curve(key, 120); T = np.gradient(bp, axis=0); T /= np.linalg.norm(T, axis=1, keepdims=True); s_ = np.r_[0, np.cumsum(np.linalg.norm(np.diff(bp, axis=0), axis=1))]; ref = np.array([.35, .25, 1.]); N_ = ref - T * (T @ ref)[:, None]; N_ /= np.linalg.norm(N_, axis=1, keepdims=True); S2 = np.cross(T, N_); t = s_ / s_[-1]; R = .0225 * (1 - .30 * t ** 2) * np.clip(.7 + t * 4, 0, 1); ph = s_ / .062 * np.pi; k0 = 34; ch = M.ch.add(bp[k0:], 'chest', 30, 4.5, .4, 2)
@@ -297,12 +309,12 @@ def savely():
     M.hi = (1, 1, 1); return M.finish()
 
 
-CAST = dict(rita=rita, tisha=tisha, gleb=gleb, lilya=lilya, edgar=edgar, asya=asya, vera=vera, savely=savely); ORDER = list(CAST)
+CAST = dict(rita=rita, tisha=tisha, gleb=gleb, lilya=lilya, edgar=edgar, asya=asya, vera=vera, savely=savely); ORDER = list(CAST); RIGV = 2      # bump when skin weights change
 
 
 def load(names=None, cache='/home/user/work/cache'):
     """build once, then pickle"""
-    import os, pickle, hashlib; os.makedirs(cache, exist_ok=True); D = os.path.dirname(__file__); key = hashlib.md5(b''.join(open(os.path.join(D, f), 'rb').read() for f in ('cast.py', 'build.py', 'dolltex.py', 'faces.py', '../engine/rig.py', '../engine/sdf.py', '../engine/meshlib.py'))).hexdigest()[:10]; out = {}
+    import os, pickle, hashlib; os.makedirs(cache, exist_ok=True); D = os.path.dirname(__file__); key = hashlib.md5(b''.join(open(os.path.join(D, f), 'rb').read() for f in ('cast.py', 'build.py', 'dolltex.py', 'faces.py', '../engine/sdf.py', '../engine/meshlib.py'))).hexdigest()[:10]; out = {}
     for n in names or ORDER:
         p = f'{cache}/{n}_{key}.pkl'
         if os.path.exists(p): out[n] = pickle.load(open(p, 'rb'))
