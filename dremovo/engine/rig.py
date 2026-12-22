@@ -75,7 +75,7 @@ def solve(sk, P, scale=1.):
         hs = np.linalg.norm(h); h = nz(h) if hs > .06 else nz(nz(ref) if hs < .01 else h / hs * hs / .06 + nz(ref) * (1 - hs / .06)); h = h * sg   # h0 mirrored: D x z flips for R
         F0 = frame(D0, h0); Ru = frame(u, h) @ F0.T; put('uarm' + S, Ru, sh)
         fd = rc @ (P['fdir' + S] * m); pn = rc @ (P['palm' + S] * m); w = min(1., np.linalg.norm(P['fdir' + S]))
-        Rf0 = frame(f, h) @ F0.T; nf = np.linalg.norm(fd); fx = nz(f * (1 - w) + (fd / nf if nf > 1e-6 else 0) * w) if nf > 1e-6 else f; ph = h * (1 - w) + pn * w; Rh = frame(fx, ph if np.linalg.norm(ph) > .05 else h) @ F0.T
+        Rf0 = frame(f, h) @ F0.T; nf = np.linalg.norm(fd); fx = nz(f * (1 - w) + (fd / nf if nf > 1e-6 else 0) * w) if nf > 1e-6 else f; cw = fx @ f; pw = fx - f * cw; lw = np.linalg.norm(pw); fx = nz(f * .67 + pw / lw * .742) if cw < .67 and lw > 1e-6 else fx; ph = h * (1 - w) + pn * w; Rh = frame(fx, ph if np.linalg.norm(ph) > .05 else h) @ F0.T
         # forearm takes part of the hand roll
         pp = Rh @ h0; pp = pp - f * (pp @ f); mid = nz(nz(pp) * .5 + h * .5) if np.linalg.norm(pp) > .1 and nz(pp) @ h > -.9 else h
         put('farm' + S, frame(f, mid) @ F0.T, E); put('hand' + S, Rh, Wp); cu = P['curl' + S]; z0 = np.array([0, 0, 1.])

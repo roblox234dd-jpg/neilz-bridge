@@ -14,7 +14,7 @@ class Model:
     def add(s, *m): s.parts += [q for q in m if q is not None]; return m[0] if len(m) == 1 else m
     def hp(s, x, y, z): return s.sk.chin + np.array([x, y, z]) * s.sk.H
     def hands(s, c=None, r=.86, t=0., kind=SKIN, cols=None):
-        for S in 'LR': s.add(garment(s.B.hand(S, t, r), s.skin if c is None else c, -1, kind, 0., .0030, 0., .7, .008, .45, cols=cols))
+        for S in 'LR': s.add(garment(s.B.hand(S, t, r), s.skin if c is None else c, -1, kind, 0., .0030, 0., .7, .011, .45, cols=cols))
     def shoes(s, c, solec, spec=.3, kind=SHINY, laces=None, accent=None, **k):
         s.boots = []; s.rim = s.J['footL'][1] + .018 + k['shaft'] - .016 if k.get('shaft') else None
         for S in 'LR':
