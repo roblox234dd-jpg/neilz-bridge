@@ -226,11 +226,11 @@ class Renderer:
             s.refl.use(); s.refl.clear(0, 0, 0, 0, depth=1.); s.black.use(2); ctx.enable_direct(0x3000)
             setup(VPr, er, Fr, w // 2, h // 2, 1, 0.02); scene(VPr, 1); s._sprites(sprites, VPr); ctx.disable_direct(0x3000)
         # ---- main
-        s.ms.use(); s.ms.clear(*L.fogC[:3], 900., depth=1.); setup(VP, eye, F, w, h, 0, -100.)
+        s.ms.use(); s.ms.scissor = None; s.ms.clear(*L.fogC[:3], 900., depth=1.); s.ms.scissor = cam.get('scissor'); setup(VP, eye, F, w, h, 0, -100.)
         s.refl.color_attachments[0].use(2) if L.reflect else s.black.use(2)
         scene(VP, 0); s._sprites(sprites, VP)
         ctx.disable(G.DEPTH_TEST)
-        ctx.copy_framebuffer(s.hdr, s.ms)
+        s.ms.scissor = None; ctx.copy_framebuffer(s.hdr, s.ms)
         return s.finish(cam, L, fov, t) if post else None
 
     def _sprites(s, sp, VP):

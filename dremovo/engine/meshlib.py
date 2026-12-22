@@ -72,7 +72,9 @@ def beam(a, b, w, h=None, **k):
 def tube(P, r, nu=12, col=(1, 1, 1), layer=0, kind=0, spec=0., uvs=(1, 1), cap=True, o=0., sq=None, ao=1., closed=False, frame_up=(0, 0, 1)):
     """swept circle along points P with radii r (n,) or (n,2)"""
     P = np.asarray(P, float); n = len(P); r = np.broadcast_to(np.asarray(r, float).reshape(-1, 1) if np.ndim(r) < 2 else r, (n, 2 if np.ndim(r) == 2 else 1)); r = np.repeat(r, 2, 1) if r.shape[1] == 1 else r
-    T = np.gradient(P, axis=0); T /= np.linalg.norm(T, axis=1, keepdims=True) + 1e-9; up = np.asarray(frame_up, float); A = []; pv = up
+    T = np.gradient(P, axis=0)
+    if closed: q = P[:-1]; T = np.roll(q, -1, 0) - np.roll(q, 1, 0); T = np.vstack([T, T[:1]])      # P[0] == P[-1]: no wedge at the seam
+    T /= np.linalg.norm(T, axis=1, keepdims=True) + 1e-9; up = np.asarray(frame_up, float); A = []; pv = up
     for i in range(n):
         x = pv - T[i] * (pv @ T[i]); l = np.linalg.norm(x)
         if l < 1e-3: x = np.cross(T[i], [1, 0, 0]); l = np.linalg.norm(x)

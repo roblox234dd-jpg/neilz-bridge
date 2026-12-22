@@ -125,8 +125,8 @@ def sign(prog=1.):
 
 
 def letter(k=0):
-    s, c = surf((.90, .85, .72)); [c.drawRect(skia.Rect.MakeXYWH(0, i * 64, N, 1.5), P((.55, .5, .42), .25)) for i in range(16)]; f = font(74, False, 'DejaVu Serif'); f.setSkewX(-.28); p = P((.15, .14, .30), .95); T = ['Приезжай.', 'Дом в Дрёмово', 'теперь твой.', '', 'Ключ под', 'половицей.', '', '            — Д.']
-    for i, l in enumerate(T): text(c, l, 110, 170 + i * 104, f, p, False)
+    s, c = surf((.90, .85, .72)); [c.drawRect(skia.Rect.MakeXYWH(0, i * 64, N, 1.5), P((.55, .5, .42), .25)) for i in range(16)]; f = font(68, False, 'DejaVu Serif'); f.setSkewX(-.28); p = P((.15, .14, .30), .95); T = ['Приезжай.', 'Дом в Дрёмово', 'теперь твой.', '', 'Ключ под', 'половицей.', '', '            — Д.']
+    for i, l in enumerate(T): text(c, l, 110, 128 + i * 78 + 12 * (i == 7), f, p, False)
     a = arr(s).astype(float); a[..., :3] *= (.80 + .32 * nz_(4, 61)[..., None]); return np.clip(a, 0, 255).astype(np.uint8)
 
 

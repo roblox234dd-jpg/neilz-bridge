@@ -251,7 +251,7 @@ def seg(a, b, n=12): return np.linspace(a, b, n)
 
 def ring(c, rx, rz, th, tw, col, n=48, dy=None, kind=CLOTH, spec=0., o=.7):
     """soft fabric band around the neck / waist; dy(angle) bends it"""
-    q = np.linspace(0, 2 * np.pi, n + 1); y = np.zeros(n + 1) if dy is None else dy(q); m = tube(np.stack([np.sin(q) * rx, y, np.cos(q) * rz], 1) + np.asarray(c), np.array([[tw, th]] * (n + 1)), 12, col, cap=False, frame_up=(0, 1, 0)); m['m'][:] = (-1, kind, spec, 0); m['o'][:] = o; return m
+    q = np.linspace(0, 2 * np.pi, n + 1); y = np.zeros(n + 1) if dy is None else dy(q); m = tube(np.stack([np.sin(q) * rx, y, np.cos(q) * rz], 1) + np.asarray(c), np.array([[tw, th]] * (n + 1)), 12, col, cap=False, closed=True, frame_up=(0, 1, 0)); m['m'][:] = (-1, kind, spec, 0); m['o'][:] = o; return m
 
 
 def collar(c, prof, gap, col, col_in=None, point=.0, sq=.92, th=.006, n=48, lean=0.):

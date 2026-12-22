@@ -276,6 +276,7 @@ def vera():
     M.shoes(rgb('8a5a3a'), rgb('3d2a20'), .3, r=.034, sole=.020, shaft=.100, shr=.047); M.pants(rgb('4a3b35'), (sk, sc), .001, r=(.062, .042, .038, .025), wr=0., layer=False, to=1.04, cutoff=.03, hide=hem + .14); M.hands(r=.86); M.neck(.031, (sc,)); M.ears()
     # parted fringe and one thick braid over the shoulder
     scalp(H, 46, 124, 120, fill=0); curtains(M, [(19, 92, .080), (33, 108, .086), (48, 126, .078), (60, 148, .060)], .038, .066)
+    for sg in (1, -1): H.arc([sg * 30, sg * 62, sg * 96], [24, 60, 103], [.0, .040, .014], .125, grp='fix', thick=.26); H.arc([sg * 22, sg * 60, sg * 70], [24, 64, 118], [.0, .034, .020], .135, grp='fix', thick=.24)      # temples
     for i, a in enumerate(np.linspace(70, 290, 15)): tgt = 166; H.lock(np.concatenate([hs(180 + (a - 180) * .7, 20, .0), hs(180 + (a - 180) * .95, 60, .050), hs(a * .55 + tgt * .45, 102, .044), hs(a * .12 + tgt * .88, 122, .020)]), .120, root=.6, thick=.28, prof=(7, .7), n=20)
     ya = J['uarmL'][1]; key = [M.hp(.06, .36, -.37), M.hp(.24, .13, -.385)]; xs = [.098, .092, .084, .078, .074]; ys = [ya + .052, ya + .005, ya - .085, ya - .180, ya - .280]
     for x, y in zip(xs, ys): key.append(np.array([x, y, max(surfz(sc, x, y), -.02) + .024]))
