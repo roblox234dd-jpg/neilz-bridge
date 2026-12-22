@@ -91,23 +91,23 @@ ID: oKxkBkm5a8Bmrd1Whf2c
 ```
 
 ## Ведущий -> host.mp3
-Голос: Lumi - Soft, Playful Storyteller
-ID: 9bbQiDlqUHxjxYDqFkA9
+Голос: Fuad
+ID: dWNEQ4rqRY6thcusuDyq
 
 ```
-[childlike voice] [singing softly] Раз, два, три, четыре, пять… деревня хочет спать.
+[deep voice] [softly] [slowly] Раз, два, три, четыре, пять… деревня хочет спать.
 [long pause]
-[childlike voice] [cheerful] Добро пожаловать домой! [mischievously] Сыграем… в мафию?
+[deep voice] [warmly] Добро пожаловать домой. [short pause] [mischievously] Сыграем… в мафию?
 [long pause]
-[childlike voice] [softly] Ночью мафия убивает. Днём вы ищете, кто. [short pause] Проиграл — значит, умер.
+[deep voice] [calm] Ночью мафия убивает. Днём вы ищете, кто. [short pause] [quietly] Проиграл — значит, умер.
 [long pause]
-[childlike voice] [stern] Столб не бить. [short pause] Столб казённый.
+[deep voice] [stern] Столб не бить. [short pause] Столб казённый.
 [long pause]
-[childlike voice] [whispers] Берите карты. И никому… не показывайте.
+[deep voice] [quietly] Берите карты. И никому… не показывайте.
 [long pause]
-[childlike voice] [slowly] [softly] Деревня… засыпает.
+[deep voice] [slowly] [softly] Деревня… засыпает.
 [long pause]
-[childlike voice] [whispers] Просыпается… мафия.
+[deep voice] [whispers] Просыпается… мафия.
 [long pause]
-[childlike voice] [cheerful] Деревня просыпается!
+[deep voice] [cheerful] Деревня просыпается!
 ```

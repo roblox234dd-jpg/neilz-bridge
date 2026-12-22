@@ -4,7 +4,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from episodes.ep01.script import LINES
 LIB = {'rita': ('Рита', 'Alina — bright, modern, and approachable', 'dVRDrbP5ULGXB94se4KZ'), 'tisha': ('Тиша', 'Oleg - Calm, Natural and Clear', 'MWyJiWDobXN8FX3CJTdE'), 'gleb': ('Глеб', 'Nester Surovy - Gravely yet Refined', 'pM78bgjPVk0JXtaEnFoj'),
        'lilya': ('Лиля', 'Lumi - Soft, Playful Storyteller', '9bbQiDlqUHxjxYDqFkA9'), 'edgar': ('Эдгар', 'Joker - Sarcastic & Insidious', '5vojJLIWK7eVoz7adG2A'), 'asya': ('Ася', 'Mila Svetlova - Russian Fairy Voice', 'RxivyypsDodFBfmDDOZF'),
-       'vera': ('Вера', 'Ann Stille - Warm, Vibrant, Kind', 'xB3qDjDjDrBNDKR95urf'), 'savely': ('Савелий', 'Prince Nuri the Second', 'oKxkBkm5a8Bmrd1Whf2c'), 'host': ('Ведущий', 'Lumi - Soft, Playful Storyteller', '9bbQiDlqUHxjxYDqFkA9')}
+       'vera': ('Вера', 'Ann Stille - Warm, Vibrant, Kind', 'xB3qDjDjDrBNDKR95urf'), 'savely': ('Савелий', 'Prince Nuri the Second', 'oKxkBkm5a8Bmrd1Whf2c'), 'host': ('Ведущий', 'Fuad', 'dWNEQ4rqRY6thcusuDyq')}
 if __name__ == '__main__':
     o, tot = ['# Озвучка, серия 1. Модель Eleven v4, язык русский\n'], 0
     for k, (n, v, i) in LIB.items():
