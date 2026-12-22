@@ -14,29 +14,25 @@ ROWS = np.array([  # y, half-width, z front, z back, roundness(front), z of max 
     [.480, .381, .413, -.415, .92, 0], [.560, .387, .420, -.432, .94, 0], [.640, .388, .419, -.436, .97, 0], [.720, .378, .405, -.425, 1, 0], [.800, .348, .368, -.392, 1, 0], [.870, .298, .310, -.335, 1, 0], [.930, .226, .232, -.255, 1, 0], [.970, .150, .152, -.170, 1, 0], [.992, .078, .078, -.09, 1, 0], [1.0, .004, .004, -.006, 1, 0]])
 
 
-SHAPES = {  # half-width of the lower face at y = 0, .01, .025, .05, .09, .14, .20, .26, .32, .40 : always a plain round chin
-    'round':  [.012, .088, .137, .189, .244, .292, .332, .360, .378, .386],
-    'square': [.014, .096, .148, .200, .250, .290, .324, .348, .364, .374],
-    'long':   [.010, .076, .119, .164, .213, .257, .296, .326, .347, .362],
-    'oval':   [.011, .080, .125, .173, .226, .273, .314, .344, .365, .378],
-    'heart':  [.011, .080, .126, .176, .232, .284, .330, .362, .383, .390],
-    'pear':   [.013, .092, .143, .196, .250, .297, .334, .358, .372, .376],
-}
+SHAPES = {'round': (.388, 1.06, .43), 'square': (.374, 1.02, .42), 'long': (.362, 1.14, .47), 'oval': (.376, 1.14, .46), 'heart': (.390, 1.18, .46), 'pear': (.382, 1.06, .44)}   # cheek half-width, roundness power, height where the jaw ellipse starts
 
 
 def head_mesh(H, chin, jaw=1., wide=1., skin=(1, .9, .84), cheek=0., nose=1., shape='oval', chinz=0., len_=1.):
-    ys = np.unique(np.r_[np.linspace(0, .06, 14), np.linspace(.06, .5, 46), np.linspace(.5, .9, 26), 1 - (np.linspace(.316, 0, 14)) ** 2]); R = spl(ROWS, ys); sw = spl(np.c_[[0, .01, .025, .05, .09, .14, .20, .26, .32, .40, .48, .56], SHAPES[shape] + [.383, .387]], np.minimum(ys, .56)); R[:, 0] = np.where(ys < .55, sw, R[:, 0]); R[:, 1] += chinz * np.exp(-((ys - .03) / .07) ** 2); nu = 88; th = np.linspace(0, 2 * np.pi, nu + 1); V = np.zeros((len(ys), nu + 1, 3))
+    q = np.linspace(0, 1, 30) ** 2 * .10; ys = np.unique(np.r_[q, np.linspace(.10, .5, 40), np.linspace(.5, .9, 26), 1 - (np.linspace(.316, 0, 14)) ** 2]); R = spl(ROWS, ys); W_, pw, y1 = SHAPES[shape]; u = np.clip((y1 - ys) / y1, 0, 1); el_ = np.sqrt(np.clip(1 - u ** 2, 0, 1)) ** pw
+    k = np.clip((ys - y1) / (.62 - y1), 0, 1); k = k * k * (3 - 2 * k); R[:, 0] = np.where(ys < .62, W_ * el_ * (1 - k) + .387 * k, R[:, 0])
+    v_ = np.clip((.17 - ys) / .17, 0, 1); ze = np.sqrt(1 - v_ ** 2); R[:, 1] = np.where(ys < .17, .255 + (.392 - .255) * ze ** .9, R[:, 1]); R[:, 2] = np.where(ys < .30, .235 - .53 * np.clip(ys / .30, 0, 1) ** .92, R[:, 2]); R[:, 4] = np.where(ys < .30, R[:, 2] + (R[:, 1] - R[:, 2]) * (.42 + .0 * ys), R[:, 4]); kk = np.clip((ys - .22) / .14, 0, 1); R[:, 4] = np.where((ys >= .22) & (ys < .40), R[:, 4] * (1 - kk) + 0. * kk, R[:, 4]); R[:, 3] = 1 - (1 - R[:, 3]) * np.clip((ys - .16) / .34, 0, 1); nu = 88; th = np.linspace(0, 2 * np.pi, nu + 1); V = np.zeros((len(ys), nu + 1, 3))
     for i, (w, zf, zb, rn, zm) in enumerate(R):
-        y = ys[i]; jw = 1 + (jaw - 1) * np.exp(-((y - .10) / .13) ** 2); w = w * wide * jw + cheek * .02 * np.exp(-((y - .27) / .07) ** 2); s, c = np.sin(th), np.cos(th); ex = 2 / (2 + (1 - rn) * 4); x = w * np.sign(s) * np.abs(s) ** ex
+        y = ys[i]; w = w * wide; s, c = np.sin(th), np.cos(th); ex = 2 / (2 + (1 - rn) * 4); x = w * np.sign(s) * np.abs(s) ** ex
         z = np.where(c > 0, zm + (zf - zm) * np.abs(c) ** ex, zm + (zb - zm) * np.abs(c)); V[i] = np.stack([x, np.full_like(x, y), z], 1)
+    # relax the jaw rows a little so no ridge survives
+    for it in range(3): V[1:26] = V[1:26] * .5 + (V[0:25] + V[2:27]) * .25
     f = grid_f(nu + 1, len(ys)); v = V.reshape(-1, 3); n0 = _seam(normals(v, f), nu + 1, len(ys)); front = np.clip((v[:, 2] - .15) / .15, 0, 1); x, y = v[:, 0], v[:, 1]
-    # features: nose, eye sockets, lips, philtrum, cheeks
-    br = np.interp(y, [.205, .228, .246, .275, .34, .42], [0, .5, 1, .60, .22, 0]); d = .046 * nose * br * np.exp(-(x / (.030 + .012 * (y < .27))) ** 2) - .020 * np.exp(-((np.abs(x) - .17) / .095) ** 2 - ((y - .41) / .075) ** 2) + .010 * np.exp(-(x / .06) ** 2 - ((y - .165) / .014) ** 2) + .010 * np.exp(-(x / .05) ** 2 - ((y - .122) / .016) ** 2) - .006 * np.exp(-(x / .07) ** 2 - ((y - .145) / .008) ** 2) + .008 * np.exp(-((np.abs(x) - .2) / .09) ** 2 - ((y - .285) / .06) ** 2) - .008 * np.exp(-(x / .1) ** 2 - ((y - .085) / .02) ** 2)
-    v = v.copy(); v[:, 2] += d * front; n1 = _seam(normals(v, f), nu + 1, len(ys)); el = v - np.array([0, .47, -.02]); el /= np.array([.40, .56, .44]) ** 2; el /= np.linalg.norm(el, axis=1, keepdims=True)
-    k = (front * .62)[:, None]; n = n1 * .50 * k + n0 * (1 - k) + el * .50 * k; n /= np.linalg.norm(n, axis=1, keepdims=True)
-    f = orient(v, f, n); uv = np.stack([.5 + x / .9, 1 - y / .9], 1); uv[v[:, 2] < .06, 0] = np.where(x[v[:, 2] < .06] > 0, 1.2, -.2); ao = np.clip(.72 + .28 * np.clip((n[:, 1] + .75) * 2, 0, 1), 0, 1)
+    br = np.interp(y, [.205, .228, .246, .275, .34, .42], [0, .5, 1, .60, .22, 0]); d = .040 * nose * br * np.exp(-(x / (.030 + .012 * (y < .27))) ** 2) - .014 * np.exp(-((np.abs(x) - .17) / .095) ** 2 - ((y - .40) / .075) ** 2) + .006 * np.exp(-(x / .06) ** 2 - ((y - .152) / .014) ** 2) + .006 * np.exp(-(x / .05) ** 2 - ((y - .115) / .016) ** 2) + .008 * np.exp(-((np.abs(x) - .2) / .09) ** 2 - ((y - .27) / .07) ** 2)
+    v = v.copy(); v[:, 2] += d * front; n1 = _seam(normals(v, f), nu + 1, len(ys)); el = v - np.array([0, .46, -.02]); el /= np.array([.40, .54, .43]) ** 2; el /= np.linalg.norm(el, axis=1, keepdims=True)
+    k = (front * .62)[:, None]; n = n1 * .42 * k + n0 * (1 - k) + el * .58 * k; n /= np.linalg.norm(n, axis=1, keepdims=True)
+    f = orient(v, f, n); uv = np.stack([.5 + x / .9, 1 - y / .9], 1); uv[v[:, 2] < .06, 0] = np.where(x[v[:, 2] < .06] > 0, 1.2, -.2); uv[v[:, 2] < -.15, 1] = 1.4; ao = np.clip(.72 + .28 * np.clip((n[:, 1] + .75) * 2, 0, 1), 0, 1)
     m = fin(v * H + np.asarray(chin), f, n, np.c_[np.tile(skin, (len(v), 1)), ao], uv, (-1, FACE, 0, 0), .8)
-    jd = np.zeros((len(v), 3), 'f4'); q = np.clip((.20 - y) / .10, 0, 1); q = q * q * (3 - 2 * q); jd[:, 1] = -q * .052 * H; jd[:, 2] = -q * .018 * H; m['jaw'] = jd * np.clip((v[:, 2] + .3) / .5, 0, 1)[:, None]; bind(m, 'head'); return m
+    jd = np.zeros((len(v), 3), 'f4'); q = np.clip((.20 - y) / .10, 0, 1); q = q * q * (3 - 2 * q); jd[:, 1] = -q * .045 * H; jd[:, 2] = -q * .012 * H; m['jaw'] = jd * np.clip((v[:, 2] + .3) / .5, 0, 1)[:, None]; bind(m, 'head'); return m
 
 
 def _seam(n, nu, nv):
@@ -75,7 +71,7 @@ class Hair:
         if twist: a = twist * t; Bv = np.cross(T, N); N = N * np.cos(a)[:, None] + Bv * np.sin(a)[:, None]
         Bv = np.cross(T, N); u = np.array([-1, -.72, -.34, 0, .34, .72, 1., .55, 0, -.55]); hN = np.array([0, .55, .90, 1, .90, .55, 0, -flat, -flat * 1.3, -flat]); nu = len(u)
         v = C[:, None] + Bv[:, None] * (u[None, :, None] * ww[:, None, None]) + N[:, None] * (hN[None, :, None] * th[:, None, None]); cn = np.stack([u * 1.0, np.where(hN >= 0, hN * .9 + .25, -1.)], 1); cn /= np.linalg.norm(cn, axis=1, keepdims=True); nn = Bv[:, None] * cn[None, :, :1] + N[:, None] * cn[None, :, 1:]
-        rad = C - HC; rad /= np.linalg.norm(rad, axis=1, keepdims=True); out = (hN >= 0)[None, :, None]; nn = np.where(out, nn * .62 + rad[:, None] * .5 * (up is None), nn); nn /= np.linalg.norm(nn, axis=2, keepdims=True)
+        rad = C - HC; rad /= np.linalg.norm(rad, axis=1, keepdims=True) + 1e-9; out = (hN >= 0)[None, :, None]; nn = np.where(out, nn * .62 + rad[:, None] * .5 * (up is None), nn); nn /= np.linalg.norm(nn, axis=2, keepdims=True)
         f = grid_f(nu, n, wrap=True); v = v.reshape(-1, 3); nn = nn.reshape(-1, 3); f = orient(v, f, nn); g = (t ** tm)[:, None]; c1 = s.c1 if tipc is None else np.asarray(tipc); c = (s.c0 * (1 - g) + c1 * g) * tone * (1 + s.rs.uniform(-.045, .045)); c = np.repeat(c[:, None], nu, 1).reshape(-1, 3); ao = np.tile(np.where(hN >= 0, 1 - .10 * np.abs(u), .52), n)
         s.id += 1; uv = np.stack([np.tile(np.where(hN >= 0, u * .3 + .5, .5), n) + s.id, np.repeat(t, nu)], 1); m = fin(v * s.H + s.chin, f, nn, np.c_[np.clip(c, 0, 1), ao], uv, (-1, HAIR, 0, 0), np.repeat(np.minimum(1, (1 - t) * 7) * o, nu)); bind(m, bone)
         m['_g'] = (grp or 'fix'); m['_C'] = C * s.H + s.chin; m['_t'] = np.repeat(t, nu); m['_p'] = (stiff, damp, grav, bone); s.L.append(m); return m
@@ -85,7 +81,7 @@ class Hair:
         q = np.linspace(0, 1, 7); f = lambda a: spl(np.stack([np.linspace(0, 1, len(a)), a], 1), q) if len(a) > 2 else np.linspace(a[0], a[-1], 7); return s.lock(hs(f(az), f(ph), f(off), k.pop('taper', 0.)), w, **k)
 
     def cap(s, front=56, side=92, back=128, off=.012, tone=.86):
-        nu, nv = 72, 20; az = np.linspace(-180, 180, nu + 1); a = np.abs(az); lim = spl([[0, front], [28, front + 1], [48, front + 9], [66, side - 10], [84, side + 6], [100, side + 16], [140, back], [180, back]], a); V = np.concatenate([hs(az, lim * q, off * (1 - .7 * (q > .97))) for q in np.linspace(0.001, 1, nv)]); n = (V - HC) / HR ** 2; n /= np.linalg.norm(n, axis=1, keepdims=True)
+        nu, nv = 72, 20; az = np.linspace(-180, 180, nu + 1); a = np.abs(az); lim = spl([[0, front], [28, front + 1], [40, front + 5], [54, side - 12], [68, side - 2], [84, side + 6], [100, max(side + 12, back - 8)], [140, back], [180, back + 3]], a); V = np.concatenate([hs(az, lim * q, off * (1 - .7 * (q > .97))) for q in np.linspace(0.001, 1, nv)]); n = (V - HC) / HR ** 2; n /= np.linalg.norm(n, axis=1, keepdims=True)
         f = orient(V, grid_f(nu + 1, nv), n); q = np.repeat(np.linspace(0, 1, nv), nu + 1); m = fin(V * s.H + s.chin, f, n, (*(np.clip(s.c0 * tone, 0, 1)), .85), np.stack([np.tile(az / 9., nv), q * .5], 1), (-1, HAIR, 0, 0), 0.); s.extra.append(bind(m, 'head'))
 
     def add(s, m): s.extra.append(nochain(m) if 'b' in m else bind(m, 'head'))
@@ -95,7 +91,7 @@ class Hair:
         for m in s.L: G.setdefault(m['_g'], []).append(m)
         for g, ms in G.items():
             ci = -1
-            if g != 'fix': st, dm, gr, bone = ms[0]['_p']; ci = s.ch.add(np.mean([m['_C'] for m in ms], 0), bone, st, dm, gr, 0.)
+            if g != 'fix': st, dm, gr, bone = ms[0]['_p']; ci = s.ch.add(np.mean([m['_C'] for m in ms], 0), bone, st, dm, gr, getattr(s, 'col', {}).get(g, 0.))
             for m in ms: m['c0'][:] = ci; m['ct'] = m['_t'].astype('f4')
         return join([{k: v for k, v in m.items() if k[0] != '_'} for m in s.L + s.extra])
 
@@ -112,34 +108,43 @@ def garment(sc, col, layer, kind=CLOTH, spec=0., h=.007, wr=.0009, o=1., soft=.0
 class Bod:
     """Collects primitives around a skeleton; helper radii scale with build."""
     def __init__(s, sk, bust=0., build=1.): s.sk, s.J, s.bust, s.g = sk, sk.J, bust, build
-    def torso(s, t=.0, waist=1., hem=None, k=.05, shoulder=0.):
+    def torso(s, t=.0, waist=1., low=True, k=.05):
+        """slim torso; t = cloth thickness. low=False stops at the waist."""
         J, g, sk = s.J, s.g, s.sk; sc = Sculpt(); hw = abs(J['thighL'][0]); sh = sk.shw; y = lambda a: J['hips'] * (1 - a) + J['neck'] * a
-        sc.ell(J['hips'] + [0, -.01, -.006], (hw + .068 * g + t, .115 + t, .098 * g + t), B['hips'], k=k); sc.cap(y(.10), y(.36), .088 * g * waist + t, .082 * g * waist + t, B['spine'], k=k, sq=(1.12, 1, .82)); sc.ell(y(.66) + [0, 0, .004], (sh * .86 + t, .165 + t, .098 * g + t), B['chest'], k=k)
-        for S, sg in (('L', 1), ('R', -1)): sc.cap(J['clav' + S] + [.03 * sg, .004, -.02], J['uarm' + S] + [-.012 * sg, .002 + shoulder, 0], .040 * g + t, .046 * g + t, B['clav' + S], k=.055)
+        if low: sc.ell(J['hips'] + [0, -.005, -.004], (hw + .050 * g + t, .098 + t, .080 * g + t), B['hips'], k=k)
+        sc.cap(J['clavL'], J['clavR'], .030 * g + t, .030 * g + t, B['chest'], k=k)
+        sc.cap(y(.08), y(.40), .078 * g * waist + t, .076 * g * waist + t, B['spine'], k=k, sq=(1.10, 1, .84)); sc.ell(y(.64) + [0, 0, .002], (sh * .84 + t, .150 + t, (.080 if s.bust > 0 else .074) * g + t), B['chest'], k=k)
+        for S, sg in (('L', 1), ('R', -1)): sc.cap(J['clav' + S] + [.02 * sg, .006, -.012], J['uarm' + S] + [-.016 * sg, .002, 0], .030 * g + t, .031 * g + t, B['clav' + S], k=.05)
         if s.bust > 0:
-            for S, sg in (('L', 1), ('R', -1)): sc.ell(y(.62) + [sg * sh * .40, 0, .075 * g], (.056 * s.bust + t, .054 * s.bust + t, .050 * s.bust + t), B['chest'], k=.04)
+            for S, sg in (('L', 1), ('R', -1)): sc.ell(y(.60) + [sg * sh * .40, 0, .055 * g], (.050 * s.bust + t, .050 * s.bust + t, .045 * s.bust + t), B['chest'], k=.05)
         return sc
-    def arms(s, sc, t=0., r=(.041, .036, .030), wr=1.0, cuff=None, sides='LR', k=.045, flare=0., open_=.0):
-        """sleeves down to fraction wr of forearm"""
-        J, g = s.J, s.g
+    def arms(s, sc, t=0., r=(.032, .027, .021), wr=1.0, sides='LR', k=.04, puff=0., cuff=None):
+        """round sleeves with a clean flat opening at fraction wr of the forearm"""
+        J, g = s.J, s.g ** .7
         for S in sides:
-            a, e, h = J['uarm' + S], J['farm' + S], J['hand' + S]; d = nz(h - e); end = e + (h - e) * wr; sc.cap(a, e, r[0] * g + t, r[1] * g + t, B['uarm' + S], k=k); sc.cap(e, end - d * .01, r[1] * g + t, r[2] * g + t + flare, B['farm' + S], k=.03)
-            if cuff: sc.cap(end - d * (cuff[1] + .004), end - d * .006, cuff[0] + t, cuff[0] + t, B['farm' + S], k=.006)
-            if open_ > 0: sc.cap(end - d * open_, end + d * .06, (cuff[0] if cuff else r[2] * g) + t + flare - .008, (cuff[0] if cuff else r[2] * g) + t + flare - .007, B['farm' + S], op=SUB, k=.004)
-            for q in [0]: sc.cap(end + d * .012, end + d * .10, .09, .09, 0, op=SUB, k=.004) if not open_ else sc.cap(end + d * .055, end + d * .16, .10, .10, 0, op=SUB, k=.003)
+            a, e, h = J['uarm' + S], J['farm' + S], J['hand' + S]; d = nz(h - e); end = e + (h - e) * wr; sc.cap(a, e, r[0] * g + t, r[1] * g + t + puff, B['uarm' + S], k=k); sc.cap(e, end - d * .02, r[1] * g + t + puff, r[2] * g + t + puff * .8, B['farm' + S], k=.03)
+            if cuff: sc.cap(end - d * (cuff + .006), end - d * .004, r[2] * g + t * .55, r[2] * g + t * .55, B['farm' + S], k=.010)
+        for S in sides:
+            e, h = J['farm' + S], J['hand' + S]; d = nz(h - e); end = e + (h - e) * wr; sc.cap(end + d * .40, end + d * .401, .40, .40, 0, op=SUB, k=.006); sc.cap(end - d * .03, end + d * .02, r[2] * g + t * .55 - .008, r[2] * g + t * .55 - .008, 0, op=SUB, k=.002)
         return sc
-    def legs(s, sc=None, t=0., r=(.078, .054, .046, .034), hips=True, k=.04, to=1., flare=0., crease=0.):
-        J, g = s.J, s.g; sc = sc or Sculpt()
-        if hips: hw = abs(J['thighL'][0]); sc.ell(J['hips'] + [0, -.012, -.006], (hw + .066 * g + t, .10 + t, .096 * g + t), B['hips'], k=.05)
-        for S in 'LR':
-            a, kn, f = J['thigh' + S], J['shin' + S], J['foot' + S]; end = kn + (f - kn) * to; sc.cap(a + [0, -.02, 0], kn, r[0] * g + t, r[1] * g + t, B['thigh' + S], k=k); m = kn + (end - kn) * .32; sc.cap(kn, m + [0, 0, -.006], r[1] * g + t, (r[2] + .004) * g + t, B['shin' + S], k=.03); sc.cap(m + [0, 0, -.006], end, (r[2] + .004) * g + t, r[3] * g + t + flare, B['shin' + S], k=.03)
+    def legs(s, sc=None, t=0., r=(.063, .043, .040, .026), hips=True, to=1., wide=0.):
+        J, g = s.J, s.g ** .7; sc = sc or Sculpt()
+        if hips: hw = abs(J['thighL'][0]); sc.ell(J['hips'] + [0, -.010, -.004], (hw + .048 * g + t, .088 + t, .078 * g + t), B['hips'], k=.03)
+        for i, S in enumerate('LR'):
+            k = .030 if i == 0 else .014; a, kn, f = J['thigh' + S], J['shin' + S], J['foot' + S]; end = kn + (f - kn) * to; m = kn + (end - kn) * .30; sc.cap(a + [0, -.025, 0], kn, r[0] * g + t, r[1] * g + t + wide * .5, B['thigh' + S], k=k); sc.cap(kn, m + [0, 0, -.005], r[1] * g + t + wide * .5, r[2] * g + t + wide * .7, B['shin' + S], k=k); sc.cap(m + [0, 0, -.005], end, r[2] * g + t + wide * .7, r[3] * g + t + wide, B['shin' + S], k=k)
         return sc
-    def shoe(s, S, L=.13, r=.040, sole=.018, shaft=0., shr=.05, toe=1., heel=0.):
-        J = s.J; f = J['foot' + S]; sg = 1 if S == 'L' else -1; sc = Sculpt(); x = f[0] * 1.02; g = s.g ** .5; T = J['toe' + S]; y0 = sole + r * .55
-        sc.cap([x, y0 + .012, f[2] - .022], [x + .004 * sg, y0, T[2] - .02], r * g, r * .98 * g, B['foot' + S], k=.03, sq=(1, 1.05, 1)); sc.cap([x + .004 * sg, y0 - .002, T[2] - .01], [x + .006 * sg, y0 - .004, T[2] + .052 * toe], r * 1.05 * g, r * .82 * g, B['toe' + S], k=.03, sq=(1.05, .82, 1)); sc.cap([x, y0 + .02, f[2] - .004], [f[0], f[1] + .05 + shaft, f[2] + .0], r * .95 * g, shr, B['shin' + S], k=.035)
-        if shaft: sc.cap([f[0], f[1] + .05 + shaft, f[2]], [f[0], f[1] + .10 + shaft, f[2]], shr * .86, shr * .86, B['shin' + S], op=SUB, k=.004)
-        sc.box([x, sole * .5 - .2, f[2] + .05], (.3, .2, .4), .0, op=SUB, k=.006); so = Sculpt(); so.cap([x, sole * .5, f[2] - .02], [x + .004 * sg, sole * .5, T[2] - .01], r * 1.05 * g, r * 1.06 * g, B['foot' + S], k=.02); so.cap([x + .004 * sg, sole * .5, T[2] - .01], [x + .006 * sg, sole * .5, T[2] + .055 * toe], r * 1.1 * g, r * .86 * g, B['toe' + S], k=.02); so.box([x, .3 + sole * 1.1, f[2] + .05], (.3, .3, .4), .0, op=SUB, k=.003); so.box([x, -.3, f[2] + .05], (.3, .3, .4), .0, op=SUB, k=.002)
-        return sc, so
+    def shoe(s, S, r=.030, sole=.018, shaft=0., shr=.036, L=1.):
+        """plain shoe: heel cup, low instep, rounded toe box, flat sole; shaft>0 makes a boot. -> upper, sole, solid upper"""
+        J = s.J; f = J['foot' + S]; g = s.g ** .5; x = f[0]; sg = 1 if S == 'L' else -1; T = J['toe' + S]; y0 = sole + .001; zt = T[2] + .036 * L; yt = f[1] + .018 + shaft
+        def up():
+            sc = Sculpt(); fl = (1, .80, 1); P = [([x, y0 + r * .86, f[2] - .018], r * .90), ([x + .001 * sg, y0 + r * .80, f[2] + .040], r * .90), ([x + .004 * sg, y0 + r * .58, T[2] - .010], r * 1.04), ([x + .003 * sg, y0 + r * .44, zt], r * .86)]
+            for (a, ra), (b, rb), bn in zip(P, P[1:], ('foot', 'foot', 'toe')): sc.cap(a, b, ra * g, rb * g, B[bn + S], k=.040, sq=fl)
+            sc.cap([x, y0 + r * .9, f[2] - .010], [f[0], yt, f[2] - .002], r * .86 * g, shr * g, B['shin' + S if shaft else 'foot' + S], k=.045); sc.box([x, sole - .20, f[2] + .05], (.3, .20, .4), .0, op=SUB, k=.004); return sc
+        full = up(); sc = up(); sc.box([x, yt + .30, f[2]], (.2, .30, .2), 0, op=SUB, k=.004)
+        if shaft: sc.cap([f[0], yt - .006, f[2] - .002], [f[0], yt + .08, f[2] - .002], (shr - .008) * g, (shr - .006) * g, 0, op=SUB, k=.003, sq=(1, .45, 1))
+        so = Sculpt()
+        for (za, ra), (zb, rb), bn in zip([(f[2] - .018, .98), (f[2] + .040, .94), (T[2] - .010, 1.10)], [(f[2] + .040, .94), (T[2] - .010, 1.10), (zt, .94)], ('foot', 'foot', 'toe')): so.cap([x + .002 * sg, sole * .5, za], [x + .003 * sg, sole * .5, zb], ra * r * g, rb * r * g, B[bn + S], k=.03)
+        so.box([x, .3 + sole, f[2] + .05], (.3, .3, .4), .0, op=SUB, k=.003); so.box([x, -.3, f[2] + .05], (.3, .3, .4), .0, op=SUB, k=.002); return sc, so, full
     def hand(s, S, t=0., r=1.):
         J = s.J; w, hl = J['hand' + S], s.sk.handL; sg = 1 if S == 'L' else -1; D = s.sk.D * [sg, 1, 1]; z = np.array([0, 0, 1.]); pn = s.sk.pn * [sg, 1, 1]; sc = Sculpt(); q = hl * .078 * r; sc.cap(w - D * .035, w + D * hl * .12, hl * .135 * r + t, hl * .15 * r + t, B['hand' + S], k=.02, sq=(1, 1, 1))
         for k_, sp in (('ix', .10), ('md', .035), ('rg', -.035), ('pk', -.10)):
@@ -148,7 +153,7 @@ class Bod:
 
 
 def neckskin(sk, col, r=.045, g=1.):
-    J = sk.J; sc = Sculpt(); sc.cap(J['neck'] + [0, -.01, .006], J['neck'] * .35 + J['head'] * .65, r * 1.12, r, B['neck'], k=.03); sc.cap(J['neck'] * .35 + J['head'] * .65, J['head'] + [0, .035, -.01], r, r * 1.02, B['head'], k=.03); sc.cap(J['clavL'] + [.05, -.0, -.0], J['clavR'] + [-.05, .0, -.0], .040 * g, .040 * g, B['chest'], k=.05); sc.ell(J['chest'] + (J['neck'] - J['chest']) * .55 + [0, 0, .008], (sk.shw * .70, .12, .080 * g), B['chest'], k=.04)
+    J = sk.J; sc = Sculpt(); sc.cap(J['neck'] + [0, -.01, .006], J['neck'] * .35 + J['head'] * .65, r * 1.12, r, B['neck'], k=.03); sc.cap(J['neck'] * .35 + J['head'] * .65, J['head'] + [0, .035, -.01], r, r * 1.02, B['head'], k=.03); sc.cap(J['clavL'] + [.03, -.004, -.0], J['clavR'] + [-.03, -.004, -.0], .026 * g, .026 * g, B['chest'], k=.05); sc.ell(J['chest'] + (J['neck'] - J['chest']) * .52 + [0, 0, .002], (sk.shw * .66, .10, .066 * g), B['chest'], k=.04)
     return garment(sc, col, -1, SKIN, h=.006, wr=0, o=.8)
 
 
@@ -184,3 +189,119 @@ def attach(m, bone, o=.8, kind=None, spec=None):
     if kind is not None: m['m'][:, 1] = kind
     if spec is not None: m['m'][:, 2] = spec
     m['m'][:, 0] = np.where(m['m'][:, 1] >= 9, -1, m['m'][:, 0]); return m
+
+
+from engine.sdf import _eval
+def surfz(sc, x, y, sign=1, z1=.40):
+    """z of the sculpt surface at (x,y) seen from the front/back"""
+    P = sc.arr(); z = np.linspace(z1, -.05, 220) * sign; d = np.array([_eval(P, x, y, q, 0., 0., 0.) for q in z]); i = np.argmax(d < 0); return z[i] if d[i] < 0 else 0.
+
+
+def blob(c, r, bone, col, kind=CLOTH, spec=0., o=.8, rot=None, nu=14, nv=9):
+    m = sphere((0, 0, 0), r, nu, nv); m = xform(m, rot, c); paint(m, col, -1, kind, spec); return attach(m, bone, o)
+
+
+def solid(sc, col, bone=None, h=.005, kind=CLOTH, spec=0., o=.8, layer=-1, wr=0., decim=.3, soft=.02, shell=0.):
+    m = garment(sc, col, layer, kind, spec, h, wr, o, soft, decim, shell=shell)
+    if bone: q = bind({k: v for k, v in m.items() if k not in ('b', 'w', 'c0', 'c1', 'ct', 'cb')}, bone); return q
+    return m
+
+
+def flare(sc, J, y0, y1, r0, r1, sq=(1, 1, .84), k=.06, th=.011, slit=0., inner=.10):
+    """adds a hollow bell from y0 down to y1 to a garment sculpt"""
+    sc.cap([0, y0, 0], [0, y1 - .06, 0], r0, r1 * 1.02, B['hips'], k=k, sq=sq); sc.cap([0, y0 - inner, 0], [0, y1 - .30, 0], r0 - th + (r1 - r0) * inner / (y0 - y1 + .06), r1 + (r1 - r0) * .35, 0, op=SUB, k=.004, sq=sq); sc.box([0, y1 - .5, 0], (1., .5, 1.), 0, op=SUB, k=.004)
+    if slit: sc.box([0, (y0 + y1) / 2 - .5, .3], (slit, (y0 - y1) / 2 + .5, .3), .0, op=SUB, k=.006)
+    return sc
+
+
+def hang(M, m, y0, y1, r0, r1, sq=.84, nc=14, stiff=26., damp=4., grav=.4, coll=1, bone='hips'):
+    """drive everything below y0 by a ring of chains"""
+    chs = np.array([M.ch.add(np.array([[np.sin(a) * (r0 + (r1 - r0) * q), y0 + (y1 - y0) * q, np.cos(a) * (r0 + (r1 - r0) * q) * sq] for q in np.linspace(0, 1, 7)]), bone, stiff, damp, grav, coll) for a in np.linspace(0, 2 * np.pi, nc, endpoint=False)]); v = m['v']; t = np.clip((y0 - v[:, 1]) / (y0 - y1), 0, 1); arm = np.array([m['w'][:, j] * np.isin(m['b'][:, j], [B[q + S] for q in ('uarm', 'farm', 'hand') for S in 'LR']) for j in range(4)]).sum(0); on = (t > 0) & (arm < .2); x = (np.arctan2(v[:, 0], v[:, 2] / sq) / (2 * np.pi) % 1) * nc; i = x.astype(int) % nc
+    m['c0'] = np.where(on, chs[i], -1).astype('i4'); m['c1'] = np.where(on, chs[(i + 1) % nc], -1).astype('i4'); m['cb'] = (x - np.floor(x)).astype('f4'); m['ct'] = np.where(on, t, 0).astype('f4'); b = np.clip(t * 6, 0, 1)[:, None]; hp = np.zeros((len(v), 4), 'f4'); same = on & (t > 1 / 6); m['b'][same] = [B[bone], 0, 0, 0]; m['w'][same] = [1, 0, 0, 0]; return m
+
+
+# ---------------------------------------------------------------- everyday wardrobe helpers
+from engine.sdf import dist
+from scipy.spatial import cKDTree
+
+
+def cut(m, keep):
+    f = m['f'][keep]; u, inv = np.unique(f, return_inverse=True); r = {k: np.asarray(v)[u] for k, v in m.items() if k != 'f'}; r['f'] = inv.reshape(-1, 3).astype('i4'); return r
+
+
+def under(m, *scs, mg=.004):
+    """delete the part of a lower layer that is buried in the garments above it: what does not exist cannot poke through"""
+    v = m['v'].astype(float); d = np.min([dist(s.arr(), v) for s in scs], 0); return cut(m, ~(d[m['f']] < -mg).all(1))
+
+
+def stick(m, src, rigid=False):
+    """glue a trim piece to a garment: it inherits weights and cloth motion of the nearest fabric"""
+    m = dict(m); T = cKDTree(src['v']); i = np.full(len(m['v']), T.query(m['v'].mean(0))[1]) if rigid else T.query(m['v'])[1]
+    for k in ('b', 'w', 'c0', 'c1', 'ct', 'cb'): m[k] = src[k][i].copy()
+    m['m'][:, 0] = np.where(m['m'][:, 1] >= 9, -1, m['m'][:, 0]); return m
+
+
+def front(sc, pts, off=.001, sign=1):
+    """drape a 2-D polyline (x,y) on the front of a sculpt"""
+    p = np.asarray(pts, float); return np.array([[x, y, surfz(sc, x, y, sign) + off * sign] for x, y in p])
+
+
+def seg(a, b, n=12): return np.linspace(a, b, n)
+
+
+def ring(c, rx, rz, th, tw, col, n=48, dy=None, kind=CLOTH, spec=0., o=.7):
+    """soft fabric band around the neck / waist; dy(angle) bends it"""
+    q = np.linspace(0, 2 * np.pi, n + 1); y = np.zeros(n + 1) if dy is None else dy(q); m = tube(np.stack([np.sin(q) * rx, y, np.cos(q) * rz], 1) + np.asarray(c), np.array([[tw, th]] * (n + 1)), 12, col, cap=False, frame_up=(0, 1, 0)); m['m'][:] = (-1, kind, spec, 0); m['o'][:] = o; return m
+
+
+def collar(c, prof, gap, col, col_in=None, point=.0, sq=.92, th=.006, n=48, lean=0.):
+    """folded collar: profile (radius, height) swept round the neck with a front gap; `point` drops the front tips"""
+    az = np.radians(np.linspace(gap / 2, 360 - gap / 2, n)); pr = curve(np.c_[np.asarray(prof, float), np.zeros(len(prof))], 12)[:, :2]; k = len(pr); s = np.linspace(0, 1, k); fr = np.clip(1 - np.minimum(az, 2 * np.pi - az) / 1.2, 0, 1)[None] ** 1.5
+    P = np.stack([np.sin(az)[None] * pr[:, :1], pr[:, 1:] - point * fr * s[:, None] ** 2 - lean * np.cos(az)[None], np.cos(az)[None] * pr[:, :1] * sq], -1) + np.asarray(c); v = P.reshape(-1, 3); f = grid_f(n, k); nn = normals(v, f); ref = v - c; ref[:, 1] = .02; f = orient(v, f, ref); nn = normals(v, f); ms = []
+    for sg, cc in ((1, col), (-1, col if col_in is None else col_in)): ms.append(fin(v + nn * sg * th / 2, f if sg > 0 else f[:, ::-1], nn * sg, cc, m=(-1, CLOTH, 0, 0), o=.8 if sg > 0 else 0.))
+    e = np.r_[np.arange(n), np.arange(1, k) * n + n - 1, (k - 1) * n + np.arange(n - 2, -1, -1), np.arange(k - 2, -1, -1) * n]; a = v[e] + nn[e] * th / 2; b = v[e] - nn[e] * th / 2; q = len(e); i = np.arange(q - 1); ff = np.r_[np.stack([i, i + 1, i + q + 1], 1), np.stack([i, i + q + 1, i + q], 1)]; vv = np.r_[a, b]; out = np.r_[a, b] - v.mean(0); ms.append(fin(vv, orient(vv, ff, out), None, np.asarray(col) * .92, m=(-1, CLOTH, 0, 0), o=0.)); return join(ms)
+
+
+def pleats(m, y0, y1, n, amp, sq=.84):
+    """sculpt real pleats into a hanging mesh"""
+    v = m['v'].astype(float); t = np.clip((y0 - v[:, 1]) / (y0 - y1), 0, 1); a = np.arctan2(v[:, 0], v[:, 2] / sq); w = np.cos(a * n); w = np.sign(w) * np.abs(w) ** .7; r = np.hypot(v[:, 0], v[:, 2]) + 1e-6; k = 1 + amp * w * t ** .8 / r; v[:, 0] *= k; v[:, 2] *= k; on = (t > 0)[:, None]; n2 = normals(v, m['f']); m['v'] = v.astype('f4'); m['n'] = np.where(on, n2, m['n']).astype('f4'); m['c'][:, :3] *= (1 - .10 * np.clip(-w, 0, 1) * t)[:, None]; return m
+
+
+def hood_down(J, r=1., drop=1.):
+    """hood lying on the shoulders: soft roll round the neck plus the bag behind"""
+    n = J['neck']; h = Sculpt(); A = np.radians(np.linspace(28, 332, 13)); b = lambda a: .5 - .5 * np.cos(a); P = [(n + [np.sin(a) * (.066 + .010 * b(a)), -.016 + .034 * b(a), np.cos(a) * (.070 + .006 * b(a)) + .002], (.0125 + .0215 * b(a)) * r) for a in A]
+    for (p, rp), (q, rq) in zip(P, P[1:]): h.cap(p, q, rp, rq, B['chest'], k=.026)
+    h.ell(n + [0, -.050 * drop, -.092], (.082 * r, .078 * drop, .036 * r), B['chest'], k=.045); h.cap(n + [0, .09, -.030], n + [0, .02, -.012], .064, .050, op=SUB, k=.02); return h
+
+
+def drape(sc, P, off=.004, it=14):
+    """project points onto the offset surface of a sculpt: a trim piece laid on fabric can never sink into it"""
+    A = sc.arr(); P = np.asarray(P, float); q = P.reshape(-1, 3).copy(); e = 6e-4
+    for _ in range(it):
+        d = dist(A, q) - off; g = np.stack([dist(A, q + np.eye(3)[i] * e) - dist(A, q - np.eye(3)[i] * e) for i in range(3)], 1); g /= np.linalg.norm(g, axis=1, keepdims=True) + 1e-9; q -= g * np.clip(d, -.01, .01)[:, None] * .8
+    return q.reshape(P.shape)
+
+
+def sheet(G, col, th=.004, o=.7, ref=(0, 0, 0)):
+    """closed thin solid from a grid (nv,nu,3)"""
+    nv, nu = G.shape[:2]; v = G.reshape(-1, 3); f = grid_f(nu, nv); r = v - np.asarray(ref); f = orient(v, f, r); n = normals(v, f); a = fin(v + n * th / 2, f, n, col, m=(-1, CLOTH, 0, 0), o=o); b = fin(v - n * th / 2, f[:, ::-1], -n, np.asarray(col) * .8, m=(-1, CLOTH, 0, 0), o=0.)
+    e = np.r_[np.arange(nu), np.arange(1, nv) * nu + nu - 1, (nv - 1) * nu + np.arange(nu - 2, -1, -1), np.arange(nv - 2, -1, -1) * nu]; k = len(e); i = np.arange(k - 1); ff = np.r_[np.stack([i, i + 1, i + k + 1], 1), np.stack([i, i + k + 1, i + k], 1)]; vv = np.r_[(v + n * th / 2)[e], (v - n * th / 2)[e]]; w = np.r_[v[e], v[e]] - v.mean(0); return join([a, b, fin(vv, orient(vv, ff, w), None, np.asarray(col) * .93, m=(-1, CLOTH, 0, 0), o=0.)])
+
+
+def solidof(sc):
+    """the garment before necklines and openings were cut"""
+    r = Sculpt(); r.P = [q for q in sc.P if q[1] == ADD]; return r
+
+
+def flatcollar(sc, n, col, r0=.046, r1=.100, y0=.008, y1=-.050, gap=26, off=.005, rnd=.45, nu=60, nv=9):
+    """round 'Peter Pan' collar lying on the garment"""
+    az = np.radians(np.linspace(gap / 2, 360 - gap / 2, nu)); ed = np.minimum(az, 2 * np.pi - az) - np.radians(gap / 2); k = 1 - rnd * np.clip(1 - ed / .50, 0, 1) ** 2.2; s = np.linspace(0, 1, nv)[:, None] * k[None]; ye = y0 + (y1 - y0) * np.cos(az)[None] ** 2; G = np.stack([np.sin(az)[None] * (r0 + (r1 - r0) * s), y0 + (ye - y0) * s, np.cos(az)[None] * (r0 + (r1 - r0) * s) * .95], -1) + n; G = drape(solidof(sc), G, off, 30); return sheet(G, col, .0045, ref=n - [0, .05, 0])
+
+
+def lapel(sc, sg, inner, outer, col, off=.006, n=40, nv=7):
+    """notched lapel laid on a coat front between two polylines (x,y)"""
+    def res(p): p = np.asarray(p, float); d = np.r_[0, np.cumsum(np.linalg.norm(np.diff(p, axis=0), axis=1))]; q = np.linspace(0, d[-1], n); return np.stack([np.interp(q, d, p[:, i]) for i in (0, 1)], 1)
+    a, b = res(inner), res(outer); s = np.linspace(0, 1, nv)[:, None, None]; P = a[None] * (1 - s) + b[None] * s; G = np.stack([P[..., 0] * sg, P[..., 1], np.full(P.shape[:2], .16)], -1); A = solidof(sc).arr(); z = np.linspace(.30, .02, 300)
+    for i in range(nv):
+        for j in range(n): x, y = G[i, j, 0], G[i, j, 1]; d = dist(A, np.c_[np.full(300, x), np.full(300, y), z]); G[i, j, 2] = z[np.argmax(d < off)]
+    G[..., 2] += .0015 + .003 * np.sin(np.linspace(0, 1, nv) * np.pi)[:, None]; return sheet(G, col, .004, ref=(0, G[..., 1].mean(), 0))

@@ -212,3 +212,10 @@ def top4(W):
         w = np.take_along_axis(W, idx, 1)
     w = w / (w.sum(1, keepdims=True) + 1e-9)
     return idx.astype('i4'), w.astype('f4')
+
+
+@nb.njit(parallel=True, fastmath=True, cache=True)
+def dist(P, V):
+    o = np.empty(V.shape[0])
+    for i in nb.prange(V.shape[0]): o[i] = _eval(P, V[i, 0], V[i, 1], V[i, 2], 0., 0., 0.)
+    return o

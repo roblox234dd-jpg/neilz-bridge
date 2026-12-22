@@ -17,7 +17,7 @@ class Skel:
         leg = leg or h * .485; J['hips'] = np.array([0, leg + .055, -.005]); nb_ = chin - neck + .02
         J['neck'] = np.array([0, nb_, -.028]); J['head'] = np.array([0, chin + head * .20, -.012]); d = J['neck'] - J['hips']
         J['spine'] = J['hips'] + d * .24 + [0, 0, .006]; J['chest'] = J['hips'] + d * .52 + [0, 0, .002]
-        s.arm, s.shw = arm, shw; a = np.radians(48); D = np.array([np.cos(a), -np.sin(a), 0]); s.ua, s.fa = arm * .52, arm * .48; s.handL = head * .70
+        s.arm, s.shw = arm, shw; a = np.radians(48); D = np.array([np.cos(a), -np.sin(a), 0]); s.ua, s.fa = arm * .52, arm * .48; s.handL = head * .64
         for S, sg in (('L', 1), ('R', -1)):
             m = np.array([sg, 1, 1.]); J['clav' + S] = J['neck'] + np.array([.022 * sg, -.032, .012]); J['uarm' + S] = np.array([shw * sg, nb_ - .058, -.022])
             J['farm' + S] = J['uarm' + S] + D * m * s.ua; J['hand' + S] = J['farm' + S] + D * m * s.fa; hl = s.handL; pn = nz(np.array([-np.sin(a), -np.cos(a), 0])) * m
@@ -119,7 +119,7 @@ def skin(v, n, b, w, G, c0, c1, ct, cb, disp, K, ov, on):
 
 
 @nb.njit(fastmath=True, cache=True)
-def _sim(X, V, T, LN, st, dm, gr, wd, dt, cap, free, sub):
+def _sim(X, V, T, LN, st, dm, gv, wd, dt, cap, free, sub, hc, rd, hm, rl):
     nc, K = X.shape[0], X.shape[1]; h = dt / sub
     for q in range(sub):
         for c in range(nc):
@@ -127,17 +127,23 @@ def _sim(X, V, T, LN, st, dm, gr, wd, dt, cap, free, sub):
             for k in range(1, K):
                 u = k / (K - 1.); s = st[c] * (1 - .82 * u) ** 1.5
                 for r in range(3):
-                    V[c, k, r] = V[c, k, r] * (1 - dm[c] * h) + (gr[c] * (r == 1) * -9.8 + wd[c, k, r] * u + (T[c, k, r] - X[c, k, r]) * s) * h
+                    V[c, k, r] = V[c, k, r] * (1 - dm[c] * h) + (gv[c, r] + wd[c, k, r] * u + (T[c, k, r] - X[c, k, r]) * s) * h
                     X[c, k, r] += V[c, k, r] * h
             for it in range(2):
                 for k in range(1, K):
                     d0, d1, d2 = X[c, k, 0] - X[c, k - 1, 0], X[c, k, 1] - X[c, k - 1, 1], X[c, k, 2] - X[c, k - 1, 2]; l = np.sqrt(d0 * d0 + d1 * d1 + d2 * d2) + 1e-9; f = (LN[c, k] / l - 1)
                     X[c, k, 0] += d0 * f; X[c, k, 1] += d1 * f; X[c, k, 2] += d2 * f; V[c, k, 0] += d0 * f / h * .5; V[c, k, 1] += d1 * f / h * .5; V[c, k, 2] += d2 * f / h * .5
+                if hm[c] > 0:
+                    for k in range(1, K):
+                        if rd[c, k] < .30:
+                            ex, ey, ez = X[c, k, 0] - hc[c, 0], X[c, k, 1] - hc[c, 1], X[c, k, 2] - hc[c, 2]; l = np.sqrt(ex * ex + ey * ey + ez * ez) + 1e-9; m = rd[c, k] * .985
+                            if l < m: f = (m - l) / l; X[c, k, 0] += ex * f; X[c, k, 1] += ey * f; X[c, k, 2] += ez * f; V[c, k, 0] *= .7; V[c, k, 1] *= .7; V[c, k, 2] *= .7
                 if free[c] > 0:
                     for j in range(cap.shape[0]):
+                        if (int(cap[j, 7]) & int(free[c])) == 0: continue
                         for k in range(1, K):
                             a = cap[j]; bx, by, bz = a[3] - a[0], a[4] - a[1], a[5] - a[2]; px, py, pz = X[c, k, 0] - a[0], X[c, k, 1] - a[1], X[c, k, 2] - a[2]
-                            t = (px * bx + py * by + pz * bz) / (bx * bx + by * by + bz * bz + 1e-9); t = min(1., max(0., t)); ex, ey, ez = px - bx * t, py - by * t, pz - bz * t; l = np.sqrt(ex * ex + ey * ey + ez * ez) + 1e-9; rr = a[6] * free[c]
+                            t = (px * bx + py * by + pz * bz) / (bx * bx + by * by + bz * bz + 1e-9); t = min(1., max(0., t)); ex, ey, ez = px - bx * t, py - by * t, pz - bz * t; l = np.sqrt(ex * ex + ey * ey + ez * ez) + 1e-9; rr = min(a[6], rl[c, k, j]) if j < rl.shape[2] else a[6]
                             if l < rr:
                                 f = (rr - l) / l; X[c, k, 0] += ex * f; X[c, k, 1] += ey * f; X[c, k, 2] += ez * f; V[c, k, 0] *= .8; V[c, k, 1] *= .8; V[c, k, 2] *= .8
 
@@ -151,11 +157,14 @@ class Chains:
         s.pts.append(np.stack([np.interp(q, d, p[:, i]) for i in range(3)], 1)); s.bone.append(B[bone]); s.par.append((stiff, damp, grav, col)); return len(s.pts) - 1
     def build(s):
         n = max(1, len(s.pts)); s.P = np.array(s.pts) if s.pts else np.zeros((1, s.K, 3)); s.bn = np.array(s.bone if s.bone else [0]); q = np.array(s.par if s.par else [(1, 1, 0, 0)], float); s.st, s.dm, s.gr, s.cl = q.T
-        s.LN = np.zeros((n, s.K)); s.LN[:, 1:] = np.linalg.norm(np.diff(s.P, axis=1), axis=2); s.X = None
+        s.hm = (s.bn == B['head']).astype(float); s.hc0 = getattr(s, 'headc', np.zeros(3)); s.d0 = np.linalg.norm(s.P - s.hc0, axis=2); s.LN = np.zeros((n, s.K)); s.LN[:, 1:] = np.linalg.norm(np.diff(s.P, axis=1), axis=2); s.X = None; s.rl = np.zeros((n, s.K, 0))
+    def limits(s, caps):
+        """rest clearance of every node to every body capsule"""
+        a, b = caps[:, :3], caps[:, 3:6]; d = b - a; q = s.P[:, :, None] - a; t = np.clip((q * d).sum(-1) / ((d * d).sum(-1) + 1e-9), 0, 1); s.rl = np.linalg.norm(q - d * t[..., None], axis=-1) * .985
     def step(s, G, dt, wind=(0, 0, 0), t=0., caps=None, warp=False):
         g = G[s.bn]; T = np.einsum('cij,ckj->cki', g[:, :, :3], s.P) + g[:, None, :, 3]
         if s.X is None or warp or np.abs(T[:, 0] - s.X[:, 0]).max() > .6: s.X = T.copy(); s.V = np.zeros_like(T)
         ph = np.arange(len(T)) * 1.7; gust = .55 + .45 * np.sin(t * 1.3 + ph * .13) * np.sin(t * .53 + 1.) ; w = np.asarray(wind, float) * 14
         wd = (w[None, None] * gust[:, None, None] * (1 + .5 * np.sin(t * 5.1 + ph[:, None] + np.arange(s.K) * .9))[..., None]) + (np.linalg.norm(w) * .22 * np.sin(t * 3.7 + ph * 2.3))[:, None, None] * np.array([0, .2, 1.])
-        cp = np.zeros((0, 7)) if caps is None else np.asarray(caps, float); _sim(s.X, s.V, T, s.LN, s.st, s.dm, s.gr, wd, dt, cp, s.cl, 4)
+        gv = s.gr[:, None] * (np.array([0, -9.8, 0]) - g[:, :, :3] @ np.array([0, -9.8, 0])); hc = np.einsum('cij,j->ci', g[:, :, :3], s.hc0) + g[:, :, 3]; cp = np.zeros((0, 8)) if caps is None else np.asarray(caps, float); _sim(s.X, s.V, T, s.LN, s.st, s.dm, gv, wd, dt, cp, s.cl, 4, hc, s.d0, s.hm, s.rl)
         s.disp = (s.X - T).astype('f4'); return s.disp

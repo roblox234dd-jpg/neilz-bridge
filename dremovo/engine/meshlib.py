@@ -21,7 +21,7 @@ def normals(v, f):
 def join(ms):
     ms = [m for m in ms if m is not None and len(m['v'])]; o = 0; F = []
     for m in ms: F.append(m['f'] + o); o += len(m['v'])
-    ks = [k for k in ms[0] if k != 'f' and all(k in m for m in ms)]
+    ks = [k for k in ms[0] if k not in ('f', 'jaw') and all(k in m for m in ms)]
     d = {k: np.concatenate([np.asarray(m[k]) for m in ms]) for k in ks}; d['f'] = np.concatenate(F); return d
 
 
