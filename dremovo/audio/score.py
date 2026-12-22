@@ -173,7 +173,7 @@ def master(out):
     for i, q in enumerate(e): x = max(q, x * .955); a[i] = x
     d = np.interp(np.arange(len(V)), np.arange(len(a)) * w - .03 * SR, a); d = 1 - .56 * np.clip(d / .16, 0, 1); k = int(.05 * SR); d = np.convolve(d, np.ones(k) / k, 'same'); rms = lambda y: np.sqrt((y ** 2).mean()); print('rms V %.3f M %.3f F %.3f' % (rms(V), rms(M), rms(F)))
     X = V * 1.55 + M * d[:, None] * .95 + F * (.55 + .45 * d)[:, None] * .85; X = flt(X, 28); X[:int(.02 * SR)] *= np.linspace(0, 1, int(.02 * SR))[:, None]; pk = np.abs(X).max(1); k = int(.004 * SR); from scipy.ndimage import maximum_filter1d, uniform_filter1d
-    g = np.minimum(1, .80 / np.maximum(maximum_filter1d(pk, 2 * k + 1), 1e-6)); g = uniform_filter1d(np.minimum(g, uniform_filter1d(g, int(.05 * SR))), k); X = np.clip(X * g[:, None] * 1.12, -.97, .97); wavfile.write(out, SR, (X * 32767).astype(np.int16)); print('peak %.2f rms %.3f len %.4f' % (np.abs(X).max(), rms(X), len(X) / SR)); return V, M, F, X
+    g = np.minimum(1, .80 / np.maximum(maximum_filter1d(pk, 2 * k + 1), 1e-6)); g = uniform_filter1d(np.minimum(g, uniform_filter1d(g, int(.05 * SR))), k); X = np.clip(X * g[:, None] * 1.0, -.89, .89); wavfile.write(out, SR, (X * 32767).astype(np.int16)); print('peak %.2f rms %.3f len %.4f' % (np.abs(X).max(), rms(X), len(X) / SR)); return V, M, F, X
 
 
 if __name__ == '__main__': master(sys.argv[1])
