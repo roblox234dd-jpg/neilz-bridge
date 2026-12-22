@@ -63,7 +63,7 @@ def music():
     groove(tr, dr, 13.60, 16.7, 8, drums=.45, pl=.14); melody(tr, 13.6, 16.6, pz, .30, -.35, start=15); pad(st, 13.6, 3.1, ('A4', 'Bb4'), g=.035, trem=.7, a=.2, r=.3)
     groove(tr, dr, 16.75, 19.9, 4); melody(tr, 16.75, 19.8, lambda m, d: pluck(m, .9, .7), .30, .35, up=0, start=7)
     groove(tr, dr, 19.95, 24.0, 0, drums=1.25, bs=.62); [st.add(strings(n(m), .30, .01, .12, 3200), 19.95 + k * B_ * 2 + dd, .15) for k in range(3) for dd in (0, B_ * .75) for m in ('D3', 'A3', 'D4')]; [dr.add(taiko(62, .8), 19.95 + k * B_ * 2, .42) for k in range(3)]
-    groove(tr, dr, 24.05, 29.2, 8, pl=.22); melody(tr, 24.05, 26.7, lambda m, d: reed(m, d * .8, .02), .22, -.3, up=12, start=15); melody(bx, 26.8, 29.2, mb, .24, .3, up=12, start=0)
+    groove(tr, dr, 24.05, 29.2, 8, pl=.22); melody(tr, 24.05, 26.7, lambda m, d: reed(m, d * .8, .02), .22, -.3, up=12, start=15); melody(bx, 26.55, 29.2, mb, .24, .3, up=12, start=19)
     groove(tr, dr, 29.25, 31.9, 0, drums=.5, pl=.15); pad(st, 29.25, 2.9, 'F', g=.10, a=.5, r=.5); melody(tr, 29.25, 31.8, lambda m, d: reed(m, d * .95, .09, .7), .22, -.2, start=15)
     [tr.add(bass(n('D2') if k % 2 == 0 else n('A1'), .4), 31.95 + k * B_, .5) for k in range(4)]; [dr.add(tick(2100 if k % 2 else 2500), 31.95 + k * B_ / 2, .30, .3) for k in range(7)]; pad(st, 32., 2.3, ('D3', 'G#3'), g=.09, a=1.6, r=.05, trem=.6)
     # 34.2  обрыв. 35.3–45.9  громкоговоритель: та же шкатулка, но «из репродуктора» и чуть не в тон
@@ -78,14 +78,14 @@ def music():
     # 57–62.2  Эдгар уходит… и приходит
     walk = ('D2', 'E2', 'F2', 'G2', 'A2', 'G2', 'F2', 'E2'); [tr.add(bass(n(m), .34), 57.05 + k * .30, .5 * (1 - .07 * k)) for k, m in enumerate(walk)]; [dr.add(hat(.03), 57.05 + k * .30 + .15, .25) for k in range(7)]; [tr.add(bass(n(m), .34), 59.75 + k * .22, .30 + .05 * k) for k, m in enumerate(('E2', 'F2', 'G2', 'A2', 'D2'))]; [tr.add(pz(n(m), 0), 61.98, .34) for m in ('D4', 'F4', 'B4')]
     # 62.25–65.8  закат: тема в полный рост
-    pad(st, 62.2, 1.9, 'Bb', g=.18, a=.25, r=.5, hi=3600, oct=1); pad(st, 63.45, 1.5, 'C', g=.18, a=.25, r=.5, hi=3600, oct=1); pad(st, 64.7, 1.5, 'Dm', g=.20, a=.25, r=.5, hi=3800, oct=1); melody(st, 62.25, 65.7, lambda m, d: strings(m, d + .25, .08, .22, 4200), .30, -.1, up=12, start=15); melody(bx, 62.25, 65.7, mb, .20, .3, up=12, start=15); triphop(tr, dr, 62.25, 65.75, 10, .9); [dr.add(taiko(48, 1.6), t, .7) for t in (62.25, 64.75)]
+    pad(st, 62.2, 2.9, 'F', g=.18, a=.25, r=.5, hi=3600, oct=1); pad(st, 64.7, 1.5, 'Bb', g=.20, a=.25, r=.5, hi=3800, oct=1); melody(st, 62.25, 65.7, lambda m, d: strings(m, d + .25, .08, .22, 4200), .30, -.1, up=12, start=15); melody(bx, 62.25, 65.7, mb, .20, .3, up=12, start=15); triphop(tr, dr, 62.25, 65.75, 8, .9); [dr.add(taiko(48, 1.6), t, .7) for t in (62.25, 64.75)]
     # 65.8–80  ночь за столом
-    triphop(tr, dr, 65.8, 80.0, 0, .82); [pad(st, 65.8 + k * 2.5, 2.9, c, g=.075, a=.6, r=.7, hi=1500) for k, c in enumerate(('Dm', 'Gm', 'Dm', 'A7', 'F', 'Bb'))]; melody(bx, 68.1, 71.7, mb, .20, .25, up=12, start=7); [st.add(strings(n(m) + 12, .9, .02, .5, 4200, trem=.6), 70.5, .05) for m in ('D4', 'Eb4')]; melody(tr, 76.3, 79.9, lambda m, d: reed(m, d * .8, .04, .8), .16, -.35, start=15)
+    triphop(tr, dr, 65.8, 80.0, 0, .82); [pad(st, 65.8 + k * 2.5, 2.9, c, g=.075, a=.6, r=.7, hi=1500) for k, c in enumerate(('Dm', 'Gm', 'Dm', 'Gm', 'F', 'Bb'))]; melody(bx, 70.8, 75.7, mb, .22, .25, up=12, start=0); [st.add(strings(n(m) + 12, .9, .02, .5, 4200, trem=.6), 70.5, .05) for m in ('D4', 'Eb4')]; melody(tr, 75.8, 79.9, lambda m, d: reed(m, d * .8, .04, .8), .16, -.35, start=15)
     # 80–91  засыпает
     y = Track(); [y.add(box(n(m) + 12), 80.6 + k * .52, .28 * (1 - .04 * k), .5 * np.sin(k)) for k, m in enumerate(('D5', 'A4', 'F4', 'A4', 'G4', 'E4', 'D4'))]; bx.add(y.out(), 0); pad(st, 80.7, 4.3, ('D2', 'F2', 'A2'), g=.12, a=1.2, r=1.5, hi=700); pad(st, 81.8, 3.0, ('D4', 'F4'), choir, g=.06, a=.8, r=1.4, vow='u')
     pad(st, 84.3, 6.9, ('D1', 'D2', 'A1'), g=.17, a=2., r=.4, hi=420); [dr.add(kick(38, .5), 84.7 + k * .94 + dd, g) for k in range(6) for dd, g in ((0, .50), (.20, .32))]; pad(st, 86.92, 1.6, ('D5', 'Eb5', 'A5', 'Bb5'), g=.10, a=.02, r=1.2, hi=6000, trem=.5); dr.add(taiko(40, 2.6), 87.0, .8); pad(st, 88.3, 2.85, ('C#4', 'D4', 'G#4'), g=.05, a=2.4, r=.04, hi=3200, trem=.7)
     # 91–103.6  живы!
-    k0 = 91.35; groove(tr, dr, k0, 95.9, 8, drums=.9); melody(tr, k0 + B_ * 2, 95.9, lambda m, d: reed(m, d * .85, .03), .24, -.3, start=15); groove(tr, dr, 95.95, 101.7, 0, drums=1.25, bs=.6); melody(tr, 95.95, 101.7, lambda m, d: reed(m, d * .8, .02), .27, -.3, start=0, up=12); melody(tr, 95.95, 101.7, lambda m, d: pluck(m, .8, .8), .26, .35, start=0, up=12)
+    k0 = 91.35; groove(tr, dr, k0, 95.9, 8, drums=.9); melody(tr, k0 + B_ * 2, 95.9, lambda m, d: reed(m, d * .85, .03), .24, -.3, start=17); groove(tr, dr, 95.95, 101.7, 0, drums=1.25, bs=.6); melody(tr, 95.95, 101.7, lambda m, d: reed(m, d * .8, .02), .27, -.3, start=0, up=12); melody(tr, 95.95, 101.7, lambda m, d: pluck(m, .8, .8), .26, .35, start=0, up=12)
     groove(tr, dr, 101.75, 103.6, 8, drums=1.4, bs=.65); pad(st, 101.75, 2.0, 'F', g=.17, a=.12, r=.10, oct=1, hi=3600); melody(st, 101.75, 103.6, lambda m, d: strings(m, d + .1, .05, .12, 4200), .26, start=15, up=12)
     # 103.65  «За семерых»: всё смолкает
     pad(st, 103.65, 2.3, ('E6', 'F6'), g=.035, a=.3, r=.5, hi=7000); bx.add(box(n('D5') + 12), 105.25, .26); bx.add(box(n('G#4') + 12), 105.27, .20)
@@ -155,7 +155,7 @@ def fx():
 def voices():
     from episodes.ep01.shots import SAY, WHO
     D = HERE + '/episodes/ep01/voice_cut/'; V = Track(); PAN = dict(r1=.15, t1=.1, e1=0, g1=0, a1=-.1, v1=-.05, s1=0, g2=0, g3=-.1, r2=-.2, l1=0, e2=.1, e3=0, s2=0, t2=0, r3=.3, t3=0, r4=.3, r5=.15, l2=0, r6=.05)
-    G = dict(g1=1.05, g2=1.2, g3=1.2, l1=.95, l2=1.05, t2=.95, s1=1.0, v1=1., h5=1.05, h6=1.0, h0=1.05)
+    G = dict(g1=1.05, g2=1.2, g3=1.2, l1=.95, l2=1.05, t2=.95, t1=1.15, s1=1.25, v1=1.15, h5=1.55, h6=1.05, h0=1.5, h4=1.4, s2=1.25, r2=1.2)
     for k, t in SAY.items():
         sr, x = wavfile.read(D + k + '.wav'); x = x.astype(float) / (32768. if x.dtype == np.int16 else 1.); assert sr == SR; g = G.get(k, 1.); day = t < 65; x = flt(x, 75)
         if k[0] == 'h':
