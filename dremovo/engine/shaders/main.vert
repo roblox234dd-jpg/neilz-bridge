@@ -1,4 +1,5 @@
 in vec3 in_p; in vec3 in_n; in vec4 in_c; in vec2 in_uv; in vec4 in_m;
+invariant gl_Position;
 out vec3 wp; out vec3 wn; out vec4 vc; out vec2 uv; flat out vec4 mt;
 uniform mat4 VP; uniform float time; uniform vec3 wind; uniform int depthOnly; uniform mat4 SMVP; uniform float clipY;
 uniform vec4 xf; // world offset + uniform scale for whole batch

@@ -20,7 +20,7 @@ def stand(M, P=None):
 class Actor:
     def __init__(s, R, M, res=1024, reflect=True):
         s.R, s.M, s.sk = R, M, M.sk; m = M.mesh; s.m = m; s.F = Face(M.fs, res); s.ft = R.ctx.texture((res, res), 4); s.ft.repeat_x = s.ft.repeat_y = False; s.ft.anisotropy = 4
-        s.body = Batch(R, m, dynamic=True, outline=True); s.face = Batch(R, M.hm, dynamic=True, outline=True); s.cd = CharDraw([s.body], s.face, s.ft, reflect); s.cd.hairHi = M.hi; s.ov = np.empty_like(m['v']); s.on = np.empty_like(m['n']); h = M.hm; s.fov = np.empty_like(h['v']); s.fon = np.empty_like(h['n']); s.jaw = 0.
+        s.body = Batch(R, m, dynamic=True, outline=True, lod=.0075); s.face = Batch(R, M.hm, dynamic=True, outline=True, lod=.006); s.cd = CharDraw([s.body], s.face, s.ft, reflect); s.cd.hairHi = M.hi; s.ov = np.empty_like(m['v']); s.on = np.empty_like(m['n']); h = M.hm; s.fov = np.empty_like(h['v']); s.fon = np.empty_like(h['n']); s.jaw = 0.
         s.G0 = np.tile(np.eye(3, 4), (NB, 1, 1))
         s.G = None; M.ch.X = None; s.props = []; s.arm_scale = 1.; s.hw = DEV[M.name]
         # torso + limb capsules used both by cloth and by arm clearance

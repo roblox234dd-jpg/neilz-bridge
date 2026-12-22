@@ -34,7 +34,7 @@ vec3 fog(vec3 c, vec3 p){
   float h0=max(cam.y-fogP.y,0.), h1=max(p.y-fogP.y,0.);
   float k=fogP.x; float dh=h1-h0;
   float integ = abs(dh)>.01 ? (exp(-k*h0)-exp(-k*h1))/(k*dh) : exp(-k*h0);
-  float n=texture(noiseT,p.xz*.013+vec2(time*.006,0.)).r*.6+texture(noiseT,p.xz*.041+vec2(p.y*.05-time*.011,time*.004)).g*.4;
+  float n=textureLod(noiseT,p.xz*.013+vec2(time*.006,0.),0.).r*.6+textureLod(noiseT,p.xz*.041+vec2(p.y*.05-time*.011,time*.004),0.).g*.4;
   float od=fogC.a*max(l-fogP.z,0.)*integ*(.55+.9*n);
   float f=1.-exp(-od);
   float sc=pow(max(dot(d,normalize(keyP.w>.5?keyP.xyz-cam:keyP.xyz)),0.),6.)*fogP.w;

@@ -55,9 +55,25 @@ def mix_look(a, b, t):
     return o
 
 
+def lod_index(m, cell):
+    """coarser triangle list over the same vertices: vertices of one cell, material and side collapse onto one representative"""
+    v = np.asarray(m['v'], float); nn = np.asarray(m['n'], float); q = np.floor(v / cell).astype(np.int64); ax = np.abs(nn).argmax(1); sd = nn[np.arange(len(v)), ax] > 0
+    k = np.asarray(m['m'])[:, 1].astype(np.int64); bn = m['b'][:, 0].astype(np.int64) if 'b' in m else np.zeros(len(v), np.int64); ch = np.round(np.asarray(m['c'])[:, :3].mean(1) * 5).astype(np.int64)
+    key = (((((((q[:, 0] + 2048) * 4096 + q[:, 1] + 2048) * 4096 + q[:, 2] + 2048) * 16 + k % 16) * 6 + ax * 2 + sd) * 97 + bn % 97) * 7 + ch % 7).astype(np.uint64)
+    _, first, inv = np.unique(key, return_index=True, return_inverse=True); f = first[inv.ravel()][m['f']]; return f[(f[:, 0] != f[:, 1]) & (f[:, 1] != f[:, 2]) & (f[:, 0] != f[:, 2])].astype('i4')
+
+
+KINDS = dict(env=(0, 1, 3), char=(0, 10, 11))
+
+
+class Multi:
+    def __init__(s): s.v = {}
+    def render(s, k=None): [v.render() for i, v in s.v.items() if k is None or i == k]
+
+
 class Batch:
     """One drawable. pos/nrm live in a dynamic buffer, everything else is static."""
-    def __init__(s, R, m, dynamic=False, outline=False):
+    def __init__(s, R, m, dynamic=False, outline=False, lod=0.):
         ctx = R.ctx; n = len(m['v']); s.n = n; s.R = R
         s.dyn = ctx.buffer(reserve=n * 24, dynamic=dynamic)
         c = np.clip(np.asarray(m['c'], 'f4'), 0, 1); st = np.zeros(n, dtype=[('c', 'u1', 4), ('uv', 'f4', 2), ('m', 'f4', 4), ('o', 'f4')])
@@ -65,9 +81,21 @@ class Batch:
         s.st = ctx.buffer(st.tobytes()); f = m['f'].astype('i4'); s.nf = len(f)
         s.ib = ctx.buffer(f.tobytes()); s.set(m['v'], m['n'])
         lay = [(s.dyn, '3f 3f', 'in_p', 'in_n'), (s.st, '4f1 2f 4f 4x', 'in_c', 'in_uv', 'in_m')]
-        s.vao = {k: ctx.vertex_array(R.prog[k], lay, s.ib, skip_errors=True) for k in ('env', 'char', 'depth')}
+        def vaos(f, ib):
+            k = np.asarray(m['m'])[f[:, 2], 1]; k = (k + .5).astype(int); o = {'depth': ctx.vertex_array(R.prog['depth'], lay, ib, skip_errors=True)}
+            for fam, ks in KINDS.items():
+                q = Multi(); o[fam] = q
+                for i in ks:
+                    g = f[k == i] if i else f[~np.isin(k, ks[1:])]
+                    if len(g): q.v[i] = (ctx.vertex_array(R.prog[f'{fam}{i}'], lay, ctx.buffer(g.tobytes()), skip_errors=True))
+            return o
+        s.vao = vaos(f, s.ib)
         if outline:
             s.vao['outline'] = ctx.vertex_array(R.prog['outline'], [(s.dyn, '3f 3f', 'in_p', 'in_n'), (s.st, '4f1 2f 4f 1f', 'in_c', 'in_uv', 'in_m', 'in_o')], s.ib, skip_errors=True)
+        s.lod = {k: v for k, v in s.vao.items()}; s.cell = lod
+        if lod:
+            g = lod_index(m, lod); s.nl = len(g); s.ib2 = ctx.buffer(g.tobytes()); s.lod = vaos(g, s.ib2)
+            if outline: s.lod['outline'] = ctx.vertex_array(R.prog['outline'], [(s.dyn, '3f 3f', 'in_p', 'in_n'), (s.st, '4f1 2f 4f 1f', 'in_c', 'in_uv', 'in_m', 'in_o')], s.ib2, skip_errors=True)
         s.lo, s.hi = m['v'].min(0), m['v'].max(0)
 
     def set(s, v, n):
@@ -88,8 +116,8 @@ class Renderer:
         rd = lambda f: open(os.path.join(HERE, 'shaders', f)).read()
         com = rd('common.glsl'); V = '#version 430\n'
         P = lambda v, f: ctx.program(vertex_shader=v, fragment_shader=f)
-        mv = V + rd('main.vert')
-        s.prog = dict(env=P(mv, com + rd('env.frag')), char=P(mv, com + rd('char.frag')), depth=P(mv, V + rd('depth.frag')),
+        mv = V + rd('main.vert'); kind = lambda k: com.replace(V, V + f'#define KIND {k}\n', 1)      # one specialised shader per material family
+        s.prog = dict(**{f'env{k}': P(mv, kind(k) + rd('env.frag')) for k in KINDS['env']}, **{f'char{k}': P(mv, kind(k) + rd('char.frag')) for k in KINDS['char']}, depth=P(mv, V + rd('depth.frag')),
                       outline=P(V + rd('outline.vert'), com + rd('outline.frag')), sky=P(rd('quad.vert'), com + rd('sky.frag')),
                       sprite=P(V + rd('sprite.vert'), V + rd('sprite.frag')), post=P(rd('quad.vert'), V + rd('post.glsl')))
         s.quad = ctx.buffer(np.array([-1, -1, 3, -1, -1, 3], 'f4').tobytes())
@@ -152,14 +180,14 @@ class Renderer:
             for c in chars:
                 if c.visible and (i == 0 or not kp[3] > .5):
                     for b in c.body + ([c.face] if c.face else []):
-                        if _vis(SM[i], b): b.vao['depth'].render()
+                        if _vis(SM[i], b): b.lod['depth'].render()
         # ---- shared uniforms
         lp = np.zeros((14, 4), 'f4'); lc = np.zeros((14, 4), 'f4'); ls = L.lights[:14]
         for i, (p, r, c) in enumerate(ls): lp[i] = (*p, r); lc[i, :3] = c
         kd = kp.copy()
         if kd[3] < .5: kd[:3] /= np.linalg.norm(kd[:3])
         def setup(VP, cp, F, vw, vh, low, clip):
-            for n in ('env', 'char', 'outline', 'sky'):
+            for n in ('env0', 'env1', 'env3', 'char0', 'char10', 'char11', 'outline', 'sky'):
                 p = s.prog[n]; s._m(p, 'VP', VP); s._m(p, 'SM0', BIAS @ SM[0]); s._m(p, 'SM1', BIAS @ SM[1 if len(SM) > 1 and kp[3] < .5 else 0])
                 s._u(p, cam=cp, camF=F, time=float(t), keyP=kd, keyC=L.keyC, keyR=L.keyR, ambS=L.ambS, ambG=L.ambG, rimC=L.rimC, fogC=L.fogC, fogP=L.fogP, fogS=L.fogS,
                      nL=len(ls), S0=4, S1=5, shSoft=L.shSoft, shStr=L.shStr, noiseT=3, T=0, faceT=1, reflT=2, vp=(vw, vh), wet=L.wet, emis=L.emis, wind=L.wind,
@@ -171,22 +199,26 @@ class Renderer:
             p = s.prog['sprite']; s._m(p, 'VP', VP); s._u(p, T=0, noiseT=3, ambS=L.ambS, keyC=L.keyC, time=float(t), clipY=clip)
         s.noise.use(3); s.sh[0].depth_attachment.use(4); s.sh[1].depth_attachment.use(5); s.skies[L.sky].use(6)
         def scene(VP, low):
-            s.envT.use(0)
-            for b in env:
-                if _vis(VP, b): b.vao['env'].render()
-            s.charT.use(0); cp = s.prog['char']
+            s.envT.use(0); vis = [b for b in env if _vis(VP, b)]; cv = []
             for c in chars:
                 if not c.visible or (low and not c.reflect): continue
-                s._u(cp, faceDir=c.faceDir, headUp=c.headUp, headP=c.headP, eyeGlow=L.eyeGlow if c.eyeGlow is None else c.eyeGlow, charDim=c.dim, hairHi=c.hairHi)
+                q = c.body[0]; dz = max((np.asarray((q.lo + q.hi) / 2) - eye) @ F, .1); far = low or q.cell / dz / (2 * np.tan(fov / 2)) * h < 1.1
+                cv.append((c, [(b, b.lod if far else b.vao) for b in c.body + ([c.face] if c.face else []) if _vis(VP, b)]))
+            # nearest first: characters, solid set, foliage, sky — hidden pixels are rejected before shading
+            s.charT.use(0)
+            for c, bs in cv:
+                for cp in (s.prog['char0'], s.prog['char10'], s.prog['char11']): s._u(cp, faceDir=c.faceDir, headUp=c.headUp, headP=c.headP, eyeGlow=L.eyeGlow if c.eyeGlow is None else c.eyeGlow, charDim=c.dim, hairHi=c.hairHi)
                 s._u(s.prog['outline'], charDim=c.dim)
                 if c.faceTex: c.faceTex.use(1)
-                for b in c.body + ([c.face] if c.face else []):
-                    if _vis(VP, b): b.vao['char'].render()
+                for b, q in bs: q['char'].render()
                 if not low:
                     ctx.enable(G.CULL_FACE); ctx.cull_face = 'front'
-                    for b in c.body + ([c.face] if c.face else []):
-                        if 'outline' in b.vao and _vis(VP, b): b.vao['outline'].render()
+                    for b, q in bs:
+                        if 'outline' in q: q['outline'].render()
                     ctx.disable(G.CULL_FACE)
+            s.envT.use(0)
+            for i in (0, 3, 1):
+                for b in vis: b.vao['env'].render(i)
             ctx.depth_func = '<='; s.qsky.render(); ctx.depth_func = '<'
         # ---- planar reflection about y=0
         if L.reflect:
