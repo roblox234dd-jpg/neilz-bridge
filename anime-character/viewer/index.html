@@ -1,6 +1,6 @@
 <!DOCTYPE html>
-<html lang="ru"><head><meta charset="utf-8"><title>Аниме-персонаж в 3D</title>
-<meta name="claude:search" content="Интерактивный просмотр 3D-модели аниме-девушки в школьной форме: каштановый хвост с белым бантом, зелёные глаза, коричневый пиджак, синяя юбка. Модель можно вращать, приближать, переключать ракурсы, контуры, сетку, анимацию и мимику. 3D character viewer, anime model turntable.">
+<html lang="ru"><head><meta charset="utf-8"><title>Моника в 3D</title>
+<meta name="claude:search" content="Фанатская 3D-модель Моники из Doki Doki Literature Club: каштановый хвост с белым бантом, зелёные глаза, школьная форма, розовые мыски туфель. Модель можно вращать, приближать, менять позу, ракурс, контуры, сетку и мимику. 3D character viewer, anime model turntable, DDLC fan art.">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;500;700&display=swap">
 <style>
@@ -15,7 +15,7 @@ canvas{position:absolute;inset:0;width:100%!important;height:100%!important;disp
 canvas:active{cursor:grabbing}
 header{grid-area:1/1;align-self:start;padding:clamp(16px,3vw,36px);pointer-events:none;z-index:1;max-width:23rem}
 h1{margin:0;font-size:clamp(28px,4.2vw,46px);line-height:1.05;font-weight:700;text-wrap:balance}
-header p{margin:.6em 0 0}
+header p{margin:.6em 0 0}small{font-size:13px;line-height:1.35;display:block}
 #load{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);background:var(--btn);padding:12px 18px;border-radius:10px;z-index:2;text-align:center}
 footer{grid-area:2/1;display:flex;flex-wrap:wrap;gap:10px 22px;padding:12px max(16px,env(safe-area-inset-left,0px)) 14px;justify-content:center;z-index:1}
 .set{display:flex;gap:6px;max-width:100%;overflow-x:auto;scrollbar-width:none;padding:3px}
@@ -23,12 +23,12 @@ button{flex:none;font:500 15px/1 Rubik,system-ui,sans-serif;color:var(--ink);bac
 button[aria-pressed=true]{background:var(--red);color:#fff}
 button:focus-visible,canvas:focus-visible{outline:3px solid var(--red);outline-offset:1px}
 @media(max-width:1000px){header{max-width:16rem}}
-@media(max-width:640px){header{max-width:none}header p{display:none}footer{gap:4px;justify-content:flex-start;padding-inline:13px}button{padding:0 13px}}
+@media(max-width:640px){body{grid-template:auto minmax(0,1fr) auto/minmax(0,1fr)}header{padding-block:14px 6px}#stage{grid-area:2/1}footer{grid-area:3/1!important}header{max-width:none}header p:first-of-type{display:none}header p{margin:.3em 0 0}footer{gap:4px;justify-content:flex-start;padding-inline:13px}button{padding:0 13px}}
 </style></head><body>
-<header><h1>Аниме-персонаж в 3D</h1><p>Тяните, чтобы повернуть, колесо или щипок&nbsp;— приблизить.</p></header>
+<header><h1>Моника в&nbsp;3D</h1><p>Тяните, чтобы повернуть, колесо или щипок&nbsp;— приблизить.</p><p><small>Фанатская работа по Doki Doki Literature Club. Не связана с Team Salvato.</small></p></header>
 <div id="stage"><svg viewBox="0 0 900 640" aria-hidden="true"><path d="M430 250C330 130 170 80 60 96 40 190 60 330 96 420 220 410 340 350 432 300ZM470 250C570 130 730 80 840 96 860 190 840 330 804 420 680 410 560 350 468 300ZM410 322 210 610 330 640 446 340ZM490 322 690 610 570 640 454 340Z"/><rect x="408" y="222" width="84" height="104" rx="26"/></svg>
 <canvas id="view" tabindex="0" aria-label="3D-модель персонажа, вращается мышью, пальцем или стрелками"></canvas><div id="load" role="status">Загружаю модель…</div></div>
-<footer><div class="set" id="cams" role="group" aria-label="Ракурс"></div><div class="set" id="opts" role="group" aria-label="Показ"></div></footer>
+<footer><div class="set" id="cams" role="group" aria-label="Ракурс"></div><div class="set" id="poses" role="group" aria-label="Поза"></div><div class="set" id="opts" role="group" aria-label="Показ"></div></footer>
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.180.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.180.0/examples/jsm/"}}</script>
 <script type="module">
 import * as THREE from 'three';
@@ -55,27 +55,23 @@ try {
   const parts = []; let got = 0; for (const rd = res.body.getReader(); ;) { const { done, value } = await rd.read(); if (done) break; parts.push(value); got += value.length; say(`Загружаю модель: ${(got/1048576).toFixed(1)} МБ`); }
   const gltf = await new GLTFLoader().parseAsync(await new Blob(parts).arrayBuffer(), '');
   const root = gltf.scene; scene.add(root); const { meshes, inks } = stylise(root), face = meshes.Face;
-  const mixer = new THREE.AnimationMixer(root); gltf.animations.forEach(a => mixer.clipAction(a).play()); mixer.update(0);
+  const mixer = new THREE.AnimationMixer(root), acts = {}; gltf.animations.forEach(a => { const c = acts[a.name] = mixer.clipAction(a); c.play(); c.setEffectiveWeight(a.name === 'Point' ? 1 : 0); }); mixer.update(0);
 
-  // bones are turned about the model's own axes, on top of the idle loop
-  const bones = {}; root.updateMatrixWorld(true); root.traverse(o => { if (o.isBone) bones[o.name.replace(/[^a-z0-9]/gi, '')] = { o, w: o.getWorldQuaternion(new THREE.Quaternion()), idle: o.quaternion.clone() }; });
-  const q = new THREE.Quaternion(), e = new THREE.Euler();
-  const turn = (n, x, y, z) => { const b = bones[n]; if (!b) return; q.setFromEuler(e.set(x, y, z, 'ZXY')); b.o.quaternion.multiply(b.w.clone().invert().multiply(q).multiply(b.w)); };
-
-  const st = { cam: 'q', play: !calm, hi: false, eyes: false, toon: true, ink: true, wire: false }; let hi = 0, shut = 0;
-  const CAMS = { f: ['Спереди', 0, .82, 1.86], q: ['Три четверти', 34, .82, 1.86], s: ['Сбоку', 90, .82, 1.86], b: ['Сзади', 180, .82, 1.86], p: ['Лицо', 16, 1.45, .46] };
-  const OPTS = { hi: 'Помахать', eyes: 'Закрыть глаза', play: 'Анимация', toon: 'Аниме-свет', ink: 'Контуры', wire: 'Сетка' };
+  const st = { cam: 'q', pose: 'Point', play: !calm, eyes: false, toon: true, ink: true, wire: false }; const mix = { Idle: 0, Point: 1, Wave: 0 }; let shut = 0;
+  const CAMS = { f: ['Спереди', 0, .82, 1.86], l: ['Слева', -30, .82, 1.86], q: ['Справа', 34, .82, 1.86], b: ['Сзади', 180, .82, 1.86], p: ['Лицо', 12, 1.42, .50] };
+  const POSES = { Point: 'Just Monika', Idle: 'Стоит', Wave: 'Машет' };
+  const OPTS = { eyes: 'Закрыть глаза', play: 'Анимация', toon: 'Аниме-свет', ink: 'Контуры', wire: 'Сетка' };
   let goal = null;
-  const look = (k, jump) => { const [, a, y, span] = CAMS[k], r = a*Math.PI/180, w = k === 'p' ? .42 : .74, d = Math.max(span, w/cam.aspect)/2/Math.tan(Math.PI/18); goal = { p: new THREE.Vector3(Math.sin(r)*d, y+d*.035, Math.cos(r)*d), t: new THREE.Vector3(0, y, 0) }; st.cam = k; if (jump || calm) { cam.position.copy(goal.p); ctl.target.copy(goal.t); goal = null; } draw(); };
+  const look = (k, jump) => { const [, a, y, span] = CAMS[k], r = a*Math.PI/180, w = k === 'p' ? .46 : .80, d = Math.max(span, w/cam.aspect)/2/Math.tan(Math.PI/18); goal = { p: new THREE.Vector3(Math.sin(r)*d, y+d*.035, Math.cos(r)*d), t: new THREE.Vector3(0, y, 0) }; st.cam = k; if (jump || calm) { cam.position.copy(goal.p); ctl.target.copy(goal.t); goal = null; } draw(); };
   const wireMat = new THREE.MeshBasicMaterial({ wireframe: true, color: '#1d0b12', transparent: true, opacity: .38 });
   for (const m of Object.values(meshes)) for (const x of [m.userData.toon, m.userData.pbr]) Object.assign(x, { polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 });
   const apply = () => { for (const m of Object.values(meshes)) m.material = st.toon ? m.userData.toon : m.userData.pbr;
     for (const h of inks) { h.userData.ink ??= h.material; h.material = st.wire ? wireMat : h.userData.ink; h.visible = st.wire || (st.ink && st.toon); } draw(); };
   const btn = (id, label, on, fn) => `<button type="button" id="b-${id}" aria-pressed="${on}">${label}</button>`;
-  const draw = () => { $('cams').innerHTML || ($('cams').innerHTML = Object.entries(CAMS).map(([k, v]) => btn(k, v[0], false)).join('')); $('opts').innerHTML || ($('opts').innerHTML = Object.entries(OPTS).map(([k, v]) => btn(k, v, false)).join(''));
-    for (const k in CAMS) $('b-'+k).setAttribute('aria-pressed', st.cam === k); for (const k in OPTS) $('b-'+k).setAttribute('aria-pressed', !!st[k]); };
+  const draw = () => { $('cams').innerHTML || ($('cams').innerHTML = Object.entries(CAMS).map(([k, v]) => btn(k, v[0], false)).join('')); $('poses').innerHTML || ($('poses').innerHTML = Object.entries(POSES).map(([k, v]) => btn(k, v, false)).join('')); $('opts').innerHTML || ($('opts').innerHTML = Object.entries(OPTS).map(([k, v]) => btn(k, v, false)).join(''));
+    for (const k in CAMS) $('b-'+k).setAttribute('aria-pressed', st.cam === k); for (const k in POSES) $('b-'+k).setAttribute('aria-pressed', st.pose === k); for (const k in OPTS) $('b-'+k).setAttribute('aria-pressed', !!st[k]); };
   draw();
-  for (const k in CAMS) $('b-'+k).onclick = () => look(k); for (const k in OPTS) $('b-'+k).onclick = () => { st[k] = !st[k]; apply(); };
+  for (const k in CAMS) $('b-'+k).onclick = () => look(k); for (const k in POSES) $('b-'+k).onclick = () => { st.pose = k; draw(); }; for (const k in OPTS) $('b-'+k).onclick = () => { st[k] = !st[k]; apply(); };
   ctl.addEventListener('start', () => { goal = null; if (st.cam) { st.cam = ''; draw(); } });
 
   const fit = () => { const w = stage.clientWidth, h = stage.clientHeight; if (!w || !h) return; renderer.setSize(w, h, false); cam.aspect = w/h; cam.updateProjectionMatrix(); if (st.cam) look(st.cam, true); };
@@ -83,10 +79,10 @@ try {
   const clock = new THREE.Clock(); let T = 0;
   const frame = () => {
     const dt = Math.min(clock.getDelta(), .05), k = 1-Math.exp(-dt*7); if (st.play) T += dt;
-    for (const b of Object.values(bones)) b.o.quaternion.copy(b.idle);      // the mixer skips values that did not change
-    mixer.setTime(T % 4); for (const b of Object.values(bones)) b.idle.copy(b.o.quaternion); hi += ((st.hi ? 1 : 0)-hi)*(calm ? 1 : k); shut += ((st.eyes ? 1 : 0)-shut)*(calm ? 1 : 1-Math.exp(-dt*18));
-    if (hi > .002) { const sw = calm ? 0 : Math.sin(performance.now()/170)*.24*hi; turn('shoulderR', 0, 0, -.10*hi); turn('upperArmR', 0, -.25*hi, -.72*hi); turn('lowerArmR', -.25*hi, -.95*hi, (-1.72+sw)*hi); turn('handR', 0, -.25*hi, sw*.4); turn('head', 0, 0, .07*hi); }
-    const m = face.morphTargetInfluences, d = face.morphTargetDictionary; m[d.Blink] = Math.max(m[d.Blink], shut); m[d.BrowsUp] = hi*.8;
+    let sum = 0; for (const n in mix) sum += mix[n] += ((st.pose === n ? 1 : 0)-mix[n])*(calm ? 1 : k*.8);
+    for (const n in mix) acts[n].setEffectiveWeight(mix[n]/sum);
+    mixer.setTime(T % 4); shut += ((st.eyes ? 1 : 0)-shut)*(calm ? 1 : 1-Math.exp(-dt*18));
+    const m = face.morphTargetInfluences, d = face.morphTargetDictionary; m[d.Blink] = Math.max(m[d.Blink], shut);
     if (goal) { cam.position.lerp(goal.p, k); ctl.target.lerp(goal.t, k); if (cam.position.distanceTo(goal.p) < .003) goal = null; }
     ctl.update(); renderer.render(scene, cam);
   };

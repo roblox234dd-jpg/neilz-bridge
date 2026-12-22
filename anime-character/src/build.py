@@ -142,22 +142,22 @@ for s in (-1, 1):
 
 # ponytail
 tail = new('Ponytail', 'hair'); TB = ['ponytail.%03d' % i for i in range(1, 6)]
-TK = np.array([[0, .070, CH+.198], [0, .098, CH+.218], [0, .124, CH+.204], [.002, .142, CH+.155], [.008, .148, CH+.06], [.010, .140, CH-.08], [-.004, .132, CH-.23], [-.010, .142, CH-.36], [.004, .162, CH-.47]])
-nj = [CH+.21, CH+.12, CH-.02, CH-.17, CH-.32]
+TK = np.array([[0, .070, CH+.198], [0, .100, CH+.219], [0, .128, CH+.205], [.002, .149, CH+.150], [.010, .158, CH+.045], [.012, .150, CH-.115], [-.006, .143, CH-.285], [-.012, .151, CH-.435], [.006, .170, CH-.565]])
+nj = [CH+.21, CH+.11, CH-.05, CH-.22, CH-.39]
 def wt(V):
     z = V[:, 2]; o = {}; rest = sstep(V[:, 1], .078, .110); o['head'] = 1-rest
     for i in range(4, 0, -1): w = sstep(-z, -(nj[i]+.05), -(nj[i]-.05))*rest; o[TB[i]] = w; rest = rest-w
     o[TB[0]] = rest; return o
 cen = spline(TK, 60); cT, cN, cB = frames(cen, np.array([0, .6, .8])*np.clip(np.linspace(1.6, 0, 60), 0, 1)[:, None]+np.array([0, 1, 0])*np.clip(np.linspace(-.6, 1, 60), 0, 1)[:, None])
-rx = PchipInterpolator(np.linspace(0, 1, 9), [.015, .030, .046, .057, .065, .070, .073, .070, .056]); ry = PchipInterpolator(np.linspace(0, 1, 9), [.014, .024, .030, .034, .039, .041, .039, .032, .02])
+rx = PchipInterpolator(np.linspace(0, 1, 9), [.016, .034, .055, .070, .080, .087, .090, .085, .066]); ry = PchipInterpolator(np.linspace(0, 1, 9), [.014, .027, .036, .042, .047, .049, .046, .037, .024])
 def at(t, a, k=1., dx=0., dy=0.):
     i = np.clip(t, 0, 1)*59; j = int(min(i, 58)); f = i-j; m = lambda M: M[j]*(1-f)+M[j+1]*f
     e = max(0, t-1); return m(cen)+cB_s*m(cB)*math.cos(a)*rx(min(t, 1))*k+m(cN)*math.sin(a)*ry(min(t, 1))*k+np.array([dx, dy, -e*.62])
 cB_s = 1.
 core = np.array([at(t, 0, 0) for t in np.linspace(0, .9, 12)])
-lock(tail, core, [(0, .014), (.2, .036), (.5, .052), (.8, .046), (1, .008)], [(0, .012), (.2, .024), (.5, .032), (.8, .026), (1, .004)], (0, 1, .1), HL(9), .10, 30, wt, under=1.)
+lock(tail, core, [(0, .014), (.2, .043), (.5, .063), (.8, .056), (1, .008)], [(0, .012), (.2, .028), (.5, .038), (.8, .031), (1, .004)], (0, 1, .1), HL(9), .10, 30, wt, under=1.)
 rng = np.random.default_rng(5)
-rows = [(9, .62, .0290, .90), (12, .98, .0265, 1.00)]
+rows = [(10, .62, .0325, .92), (14, .98, .0290, 1.00)]
 q = 0
 for n_, k, w, ln in rows:
     for i in range(n_):
@@ -290,7 +290,7 @@ y = surf(V[..., 0].ravel(), V[..., 2].ravel()).reshape(9, nq); fm = sstep(-V[...
 ker = np.array([1, 4, 6, 4, 1])/16; V[..., 1] = np.stack([np.convolve(np.pad(r_, 2, 'edge'), ker, 'valid') for r_ in V[..., 1]])
 inn = V-outw[None]*.0022-np.array([0, 0, .0012]); idx = np.arange(9*nq).reshape(9, nq); rim = np.r_[idx[0, :-1], idx[:-1, -1], idx[-1, :0:-1], idx[:0:-1, 0]]
 F = [tuple(f) for f in grid_faces(9, nq)]; cuv = uvbox(np.broadcast_to(np.linspace(0, 1, nq), (9, nq)), np.broadcast_to(pr[:, None], (9, nq)), (512, 768, 256, 256)).reshape(-1, 2); duv = uvbox(np.full((9, nq), .5), np.full((9, nq), .5), (512, 1024, 256, 256)).reshape(-1, 2)
-collar_w = mixw(('neck', 1.30, 1.36), ('chest', 1.0, 1.01), ('chest',))
+collar_w = mixw(('neck', 1.30, 1.36), ('chest',))
 solid(shirt, V.reshape(-1, 3), inn.reshape(-1, 3), F, cuv, rim, collar_w, None, duv)
 st = np.stack([AA+outw*.0005, AA*[.93, 1, 1]-outw*.0035-[0, 0, .012], AA*[.90, 1, 1]-outw*.004-[0, 0, .034]]); st[1:, :, 1] = np.maximum(st[1:, :, 1], -.0385)
 shirt.add(st, [tuple(f) for f in grid_faces(3, nq)], uvbox(np.full((3, nq), .5), np.full((3, nq), .5), (512, 1024, 256, 256)), collar_w)
@@ -349,7 +349,7 @@ for s in (-1, 1):
     R, a = leg(np.linspace(.80, .665, 10), s, np.linspace(.004, .0055, 10)); tube(shorts, R, uvbox(np.full(R.shape[:2], .5), np.full(R.shape[:2], .5), (1920, 256, 128, 128)), mixw(('hips', .74, .84), ('thigh.'+S_,)))
     # shoe: sections along the foot
     sec = keys([ # y, half width, height, base x shift
-      [.052, .012, .030, 0], [.047, .0235, .045, 0], [.030, .0300, .056, 0], [.005, .0315, .061, 0], [-.025, .0315, .060, .001], [-.055, .0345, .050, .002], [-.090, .0385, .040, .002], [-.120, .0375, .034, .000], [-.142, .0290, .028, -.003], [-.155, .0130, .018, -.006]], 30)
+      [.052, .012, .030, 0], [.047, .0235, .045, 0], [.030, .0300, .056, 0], [.005, .0315, .061, 0], [-.025, .0315, .060, .001], [-.055, .0345, .050, .002], [-.088, .0382, .041, .002], [-.118, .0388, .0365, .001], [-.142, .0325, .0315, -.001], [-.1560, .0165, .0215, -.003]], 30)
     a = np.linspace(0, 2*np.pi, 27); ca, sa = np.cos(a), np.sin(a); zz_ = np.where(sa > 0, abs(sa)**.8, 0)
     V = np.zeros((30, 27, 3))
     for i, (yy, w_, h_, dx) in enumerate(sec): V[i] = np.c_[s*(.0625+dx*-1)+w_*np.sign(ca)*abs(ca)**.75, np.full(27, yy), .014+(h_)*np.where(sa > 0, abs(sa)**.75, 0)-.002*(sa <= 0)]
@@ -360,7 +360,7 @@ for s in (-1, 1):
     yy = np.clip(yy, -.158, .055); e = 1.05
     for z_, k in ((.0165, 1.0), (.0165, e), (.0, e), (.0, .0)): out_.append(np.c_[s*.0625+xx*k-0*yy, -.05+(yy+.05)*(k if k else 0)*(1.01), np.full(49, z_)])
     V = np.stack(out_); tube(shoe, V, uvbox(np.full(V.shape[:2], .5), np.full(V.shape[:2], .5), (1536, 1280, 256, 256)), wf, (True, False))
-    # loafer strap
+    # elastic strap of the indoor shoe
     V, a2 = [], np.linspace(.12, np.pi-.12, 19)
     for yy_, g_ in ((-.030, .0005), (-.030, .0040), (-.052, .0040), (-.052, .0005)):
         w_, h_, dx = [float(np.interp(-yy_, -sec[:, 0], sec[:, k])) for k in (1, 2, 3)]; V.append(np.c_[s*(.0625-dx)+(w_+g_)*np.sign(np.cos(a2))*abs(np.cos(a2))**.75, np.full(19, yy_), .014+(h_+g_)*np.sin(a2)**.75])
@@ -380,10 +380,23 @@ def hand():
     h.done(); me = bpy.data.meshes.new('h'); me.from_pydata(h.V.tolist(), [], h.F); ob = bpy.data.objects.new('h', me); bpy.context.scene.collection.objects.link(ob)
     m = ob.modifiers.new('r', 'REMESH'); m.mode = 'VOXEL'; m.voxel_size = .0014; m = ob.modifiers.new('s', 'SMOOTH'); m.factor = .5; m.iterations = 5; m = ob.modifiers.new('d', 'DECIMATE'); m.ratio = .10
     e = ob.evaluated_get(bpy.context.evaluated_depsgraph_get()).to_mesh(); V = np.array([v.co[:] for v in e.vertices]); F = [tuple(p.vertices) for p in e.polygons]; bpy.data.objects.remove(ob); return V, F
-hV, hF = hand(); d = nrm(WR-EL)
+FN = ('index', 'middle', 'ring', 'pinky'); FL = ((-.0265, .061, .0080, -.06), (-.0090, .069, .0082, -.015), (.0085, .064, .0080, .03), (.0250, .050, .0072, .085))
+fline = lambda k, t: np.stack([-.0010-.016*np.asarray(t)**2, FL[k][0]+FL[k][3]*FL[k][1]*np.asarray(t), -.074-FL[k][1]*np.asarray(t)], -1)
+TH = spline(np.array([[-.002, -.017, -.018], [-.005, -.033, -.036], [-.009, -.046, -.058], [-.0125, -.0525, -.082]]), 12)
+JT = {n_: [fline(k, t) for t in (0, .40, .70, 1)] for k, n_ in enumerate(FN)}; JT['thumb'] = [TH[3], TH[7], TH[11]]
+def finger_weights(V):
+    ds = np.stack([np.linalg.norm(V[:, None]-fline(k, np.linspace(-.05, 1, 24))[None], axis=-1).min(1) for k in range(4)]+[np.linalg.norm(V[:, None]-TH[None], axis=-1).min(1)]); near = ds.argmin(0)
+    tp = np.linalg.norm(V[:, None]-TH[None], axis=-1).argmin(1)/11; out_ = {}; rest = np.ones(len(V))
+    for k, n_ in enumerate(FN):
+        u = (-V[:, 2]-.074)/FL[k][1]; on = (near == k)*sstep(-V[:, 2], .070, .083); w3, w2 = sstep(u, .62, .78), sstep(u, .32, .48)
+        out_[n_+'.03'], out_[n_+'.02'], out_[n_+'.01'] = on*w3, on*(1-w3)*w2, on*(1-w3)*(1-w2); rest -= on
+    on = (near == 4)*(ds[4] < .0150)*sstep(tp, .20, .42)*sstep(-V[:, 1], .024, .033); w2 = sstep(tp, .56, .74); out_['thumb.02'], out_['thumb.01'] = on*w2, on*(1-w2); out_['hand'] = np.clip(rest-on, 0, 1); return out_
+hV, hF = hand(); d = nrm(WR-EL); hW = finger_weights(hV)
+def hand_to_world(v): v = np.asarray(v, float)*.98; return np.stack([v[..., 0]*HC_-v[..., 2]*HS_, v[..., 1], v[..., 0]*HS_+v[..., 2]*HC_], -1)+WR+np.array([0, -.002, -.010])
+HA_ = math.atan2(d[0], -d[2])*.55; HC_, HS_ = math.cos(HA_), math.sin(HA_)
 for s in (-1, 1):
-    ang = math.atan2(d[0], -d[2])*.55; c, s_ = math.cos(ang), math.sin(ang); V = hV.copy()*.98; V = np.c_[V[:, 0]*c-V[:, 2]*s_, V[:, 1], V[:, 0]*s_+V[:, 2]*c]; V = V+WR+np.array([0, -.002, -.010]); V[:, 0] *= s
-    S_ = 'L' if s > 0 else 'R'; body.add(V, hF if s > 0 else [f[::-1] for f in hF], plain(V), {'hand.'+S_: 1.}, 'vol')
+    V = hand_to_world(hV); V[:, 0] *= s
+    S_ = 'L' if s > 0 else 'R'; body.add(V, hF if s > 0 else [f[::-1] for f in hF], plain(V), {k_+'.'+S_: w_ for k_, w_ in hW.items()}, 'vol')
 
 for p in parts: p.done()
 HP = np.array([0, .012, CH+.020]); hs = lambda v: HP+(np.asarray(v, float)-HP)*HS
@@ -434,7 +447,9 @@ if not quick:
         o_ = Vector(v+n*.0015); lit = np.mean([scene_bvh.ray_cast(o_, Vector(d), .30)[0] is None for d in Ld]); body.ao[i] = min(body.ao[i], .25+.75*lit)
 for p in parts:                               # sleeves move, so keep the armpit shadow light
     arm_ = sum((p.W.get(f'{b}.{S_}', 0) for b in ('upperArm', 'lowerArm') for S_ in 'LR'), np.zeros(len(p.V)))
-    if p.name == 'Blazer': p.ao = np.maximum(p.ao, .5*sstep(arm_, .1, .6))
+    if p.name == 'Blazer': p.ao = np.maximum(p.ao, np.maximum(.5*sstep(arm_, .1, .6), .48*sstep(abs(p.V[:, 0]), .075, .095)))
+    if p.name == 'Body':
+        hd_ = sum((w_ for k_, w_ in p.W.items() if k_[:-2] in ('hand', 'thumb.01', 'thumb.02') or k_[:-5] in FN), np.zeros(len(p.V))); p.ao = np.maximum(p.ao, .70*sstep(hd_, .4, .6))
 # face: smooth, sphere-like normals keep toon shadows clean
 nhv = len(headV); d = nrm((headV-[0, .015, CH+.10])*[1, 1, .75]); k = (sstep(-headV[:, 1], .0, .05)*.72)[:, None]; body.N[:nhv] = nrm(body.N[:nhv]*(1-k)+d*k)
 facep.N = nrm(facep.N*.28+nrm((facep.V-[0, .015, CH+.10])*[1, 1, .75])*.72)
@@ -453,9 +468,12 @@ def bone(n, h, t, par=None, con=False):
 bone('hips', (0, .005, .90), (0, .005, .98)); bone('spine', (0, .005, .98), (0, .004, 1.105), 'hips', True); bone('chest', (0, .004, 1.105), (0, .014, 1.29), 'spine', True); bone('neck', (0, .014, 1.29), (0, .018, 1.375), 'chest', True); bone('head', (0, .018, 1.375), (0, .010, 1.60), 'neck', True)
 for S_, s in (('L', 1), ('R', -1)):
     k = np.array([s, 1, 1]); bone('shoulder.'+S_, (s*.022, .006, 1.262), SH*k, 'chest'); bone('upperArm.'+S_, SH*k, EL*k, 'shoulder.'+S_, True); bone('lowerArm.'+S_, EL*k, WR*k, 'upperArm.'+S_, True); bone('hand.'+S_, WR*k, (WR+[.012, -.002, -.085])*k, 'lowerArm.'+S_, True)
+    for n_, js in JT.items():
+        w_ = [hand_to_world(j_)*k for j_ in js]
+        for i in range(len(js)-1): bone(f'{n_}.0{i+1}.{S_}', w_[i], w_[i+1], 'hand.'+S_ if i == 0 else f'{n_}.0{i}.{S_}', i > 0)
     bone('thigh.'+S_, (s*.066, .003, .865), (s*.064, -.004, .445), 'hips'); bone('shin.'+S_, (s*.064, -.004, .445), (s*.062, .008, .085), 'thigh.'+S_, True); bone('foot.'+S_, (s*.062, .008, .085), (s*.062, -.095, .022), 'shin.'+S_, True)
     bone(f'sideLock.{S_}.001', hs((s*.088, -.042, CH+.08)), hs((s*.090, -.058, CH-.03)), 'head'); bone(f'sideLock.{S_}.002', hs((s*.090, -.058, CH-.03)), hs((s*.066, -.108, CH-.15)), f'sideLock.{S_}.001', True)
-tj = [(0, .088, CH+.212), (0, .145, CH+.12), (.009, .145, CH-.02), (0, .135, CH-.17), (-.008, .138, CH-.32), (.004, .16, CH-.47)]
+tj = [(0, .088, CH+.212), (0, .152, CH+.11), (.012, .154, CH-.05), (0, .145, CH-.22), (-.011, .147, CH-.39), (.006, .17, CH-.57)]
 for i in range(5): bone(TB[i], hs(tj[i]), hs(tj[i+1]), 'head' if i == 0 else TB[i-1], i > 0)
 bpy.ops.object.mode_set(mode='OBJECT'); tris = {}
 for p in parts:
@@ -474,33 +492,18 @@ for p in parts:
     tris[p.name] = sum(len(f)-2 for f in p.F)
 print('tris', tris, sum(tris.values()))
 
-# ------------------------------------------------------------------ idle loop, 4 s
-rig.animation_data_create(); rig.animation_data.action = bpy.data.actions.new('Idle'); pb = rig.pose.bones
-for b in pb: b.rotation_mode = 'QUATERNION'
-from mathutils import Quaternion
-def world_rot(b, ax, ang):       # rotation about a world axis, expressed in the bone's own space
-    q_ = b.bone.matrix_local.to_quaternion(); return q_.inverted() @ Quaternion(Vector(ax), ang) @ q_
-NF = 120
-for fr_ in range(0, NF+1, 10):
-    t = 2*np.pi*fr_/NF; s1, s2 = math.sin(t), math.sin(t-.9)
-    P_ = {'spine': [((1, 0, 0), .006*s1)], 'chest': [((1, 0, 0), -.012*s1), ((0, 0, 1), .010*math.sin(t+.6))], 'neck': [((1, 0, 0), .006*s2)], 'head': [((0, 1, 0), .022*math.sin(t+.4)), ((1, 0, 0), .010*s2)],
-          'upperArm.L': [((0, 1, 0), -.012*s1)], 'upperArm.R': [((0, 1, 0), .012*s1)], 'lowerArm.L': [((1, 0, 0), -.05-.012*s2)], 'lowerArm.R': [((1, 0, 0), -.05-.012*s2)]}
-    for i, b in enumerate(TB): P_[b] = [((0, 1, 0), .020*math.sin(t-.5*i)), ((1, 0, 0), .012*math.sin(t-.5*i+.8))]
-    for S_ in 'LR':
-        for i in (1, 2): P_[f'sideLock.{S_}.00{i}'] = [((0, 1, 0), .022*math.sin(t-.6*i)), ((1, 0, 0), .012*math.sin(t-.6*i))]
-    for b, rs in P_.items():
-        q_ = Quaternion()
-        for ax, an in rs: q_ = world_rot(pb[b], ax, an) @ q_
-        pb[b].rotation_quaternion = q_; pb[b].keyframe_insert('rotation_quaternion', frame=fr_)
-sc_.frame_start, sc_.frame_end = 0, NF; sc_.frame_set(0)
-kb = bpy.data.objects['Face'].data.shape_keys
-for fr_, v_ in ((0, 0), (70, 0), (73, 1), (77, 0), (NF, 0)): kb.key_blocks['Blink'].value = v_; kb.key_blocks['Blink'].keyframe_insert('value', frame=fr_)
-if kb.animation_data: kb.animation_data.action.name = 'IdleFace'
+# ------------------------------------------------------------------ clips, 4 s loops: Idle, Point (her signature pose), Wave
+from clips import make_clips
+NF = make_clips(rig, bpy.data.objects['Face'], TB, SH, EL, WR); sc_.frame_start, sc_.frame_end = 0, NF; sc_.frame_set(0)
 
 OUT = os.environ.get('OUT', ROOT); os.makedirs(OUT, exist_ok=True)
-bpy.ops.export_scene.gltf(filepath=os.path.join(os.environ.get('OUT') or os.path.join(ROOT, 'viewer'), 'character.glb'), export_format='GLB', export_vertex_color='ACTIVE', export_all_vertex_colors=False, export_animations=True, export_animation_mode='ACTIVE_ACTIONS', export_nla_strips_merged_animation_name='Idle', export_morph_normal=False, export_yup=True, export_image_format='AUTO')
+bpy.ops.export_scene.gltf(filepath=os.path.join(os.environ.get('OUT') or os.path.join(ROOT, 'viewer'), 'character.glb'), export_format='GLB', export_vertex_color='ACTIVE', export_all_vertex_colors=False, export_animations=True, export_animation_mode='NLA_TRACKS', export_morph_normal=False, export_yup=True, export_image_format='AUTO')
 if not quick:
-    bpy.ops.export_scene.fbx(filepath=os.path.join(OUT, 'character.fbx'), path_mode='COPY', embed_textures=True, add_leaf_bones=False, bake_anim_use_nla_strips=False, bake_anim_use_all_actions=False, mesh_smooth_type='FACE')
+    for ob in (rig, bpy.data.objects['Face'].data.shape_keys):      # FBX skips muted tracks, so all three clips must be on
+        for tr in ob.animation_data.nla_tracks: tr.mute = False
+    bpy.ops.export_scene.fbx(filepath=os.path.join(OUT, 'character.fbx'), path_mode='COPY', embed_textures=True, add_leaf_bones=False, bake_anim_use_nla_strips=True, bake_anim_use_all_actions=False, mesh_smooth_type='FACE')
+    for ob in (rig, bpy.data.objects['Face'].data.shape_keys):      # the .blend opens on the signature pose
+        for tr in ob.animation_data.nla_tracks: tr.mute = tr.name != 'Point'
     # Blender-only look: stepped light in the materials, ink outline from a flipped shell
     def toon(m, tint, ramp):
         nt = m.node_tree; t = next(n for n in nt.nodes if n.type == 'TEX_IMAGE'); o_ = next(n for n in nt.nodes if n.type == 'OUTPUT_MATERIAL'); N_ = nt.nodes.new
