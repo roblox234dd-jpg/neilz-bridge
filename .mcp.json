@@ -1,0 +1,13 @@
+{
+  "mcpServers": {
+    "neilz-tween": {
+      "type": "stdio",
+      "command": "python",
+      "args": [
+        "${CLAUDE_PROJECT_DIR:-.}/neilz_tween.py",
+        "mcp"
+      ],
+      "env": {}
+    }
+  }
+}
