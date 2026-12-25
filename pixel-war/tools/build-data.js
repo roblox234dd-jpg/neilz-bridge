@@ -6,8 +6,8 @@ const sf = require(D + '/node_modules/shapefile');
 const read = n => sf.read(`${D}/x/${n}/${n}.shp`, `${D}/x/${n}/${n}.dbf`, { encoding: 'utf-8' });
 const clean = s => String(s || '').replace(/\0/g, '').trim();
 
-const W = 2264, U = W / 1600, // U — масштаб сетки относительно базовой 1600
-  LON0 = -169, TOP = 80, BOT = -56;
+const W = 3200, U = W / 1600, // U — масштаб сетки относительно базовой 1600
+  LON0 = -169, TOP = 84, BOT = -60;
 const mil = lat => 1.25 * Math.log(Math.tan(Math.PI / 4 + 0.4 * lat * Math.PI / 180));
 const K = W / (2 * Math.PI), yT = mil(TOP), H = Math.round((yT - mil(BOT)) * K);
 const X = lon => { let v = lon - LON0; if (v < 0) v += 360; return v / 360 * W; };
@@ -163,9 +163,9 @@ const LAND_NONE = 255;
   for (let i = 0; i < own.length; i++) if (own[i] === ix.RUS) { const x = i % W + .5, y = (i / W | 0) + .5; if (x > X(32.3) && x < X(36.62) && y > Y(46.15) && y < Y(44.3)) own[i] = ix.UKR; }
   for (const f of (await read('ne_50m_lakes')).features) if (f.properties.scalerank <= 1) for (const r of (f.geometry.type === 'Polygon' ? [f.geometry.coordinates] : f.geometry.coordinates)) fill(r, i => own[i] = LAND_NONE);
   const count = new Int32Array(256); for (const o of own) count[o]++;
-  for (const c of order) if (count[ix[c]] < 12) { // микрогосударства: гарантируем минимум клеток
+  for (const c of order) if (count[ix[c]] < 22) { // микрогосударства: гарантируем минимум клеток
     const best = poly[c].map(r => fill(r, () => { })).sort((a, b) => b[0] - a[0]);
-    const sz = [3, 3, 4][Math.min(2, meta[c].pop > .4 ? 2 : 1)];
+    const sz = [4, 4, 5][Math.min(2, meta[c].pop > .4 ? 2 : 1)];
     for (const [, x, y] of best.slice(0, 1)) for (let a = 0; a < sz; a++) for (let b = 0; b < sz; b++) { const i = (Math.floor(y - sz / 2 + .5) + a) * W + Math.floor(((x - sz / 2 + .5) % W + W) % W) + b; if (own[i] === 255 || count[own[i]] > 40) own[i] = ix[c]; }
   }
   // рельеф
@@ -177,7 +177,7 @@ const LAND_NONE = 255;
   }
   for (const [a, b, c, d] of sand) { const cx = (X(a) + X(b)) / 2, rx = (X(b) - X(a)) / 2, cy = (Y(c) + Y(d)) / 2, ry = (Y(c) - Y(d)) / 2; for (let y = Math.floor(cy - ry); y < cy + ry; y++) for (let x = Math.floor(cx - rx); x < cx + rx; x++) if (((x - cx) / rx) ** 4 + ((y - cy) / ry) ** 4 < 1 && !ter[y * W + x]) ter[y * W + x] = 4; }
   for (let y = 0; y < Y(58); y++) for (let x = 0; x < W; x++) if (!ter[y * W + x]) ter[y * W + x] = 5;
-  for (const f of (await read('ne_50m_rivers_lake_centerlines')).features) { if (f.properties.scalerank > 4) continue; for (const l of (f.geometry.type === 'LineString' ? [f.geometry.coordinates] : f.geometry.coordinates)) for (let i = 1; i < l.length; i++) { const x1 = X(l[i - 1][0]), y1 = Y(l[i - 1][1]), x2 = X(l[i][0]), y2 = Y(l[i][1]), n = Math.ceil(Math.max(Math.abs(x2 - x1), Math.abs(y2 - y1))) + 1; if (n > 200) continue; for (let t = 0; t <= n; t++) { const j = Math.floor(y1 + (y2 - y1) * t / n) * W + Math.floor(x1 + (x2 - x1) * t / n); if (j >= 0 && j < ter.length) ter[j] |= 8; } } }
+  for (const f of (await read('ne_50m_rivers_lake_centerlines')).features) { if (f.properties.scalerank > 4) continue; for (const l of (f.geometry.type === 'LineString' ? [f.geometry.coordinates] : f.geometry.coordinates)) for (let i = 1; i < l.length; i++) { const x1 = X(l[i - 1][0]), y1 = Y(l[i - 1][1]), x2 = X(l[i][0]), y2 = Y(l[i][1]), n = Math.ceil(Math.max(Math.abs(x2 - x1), Math.abs(y2 - y1))) + 1; if (n > 400) continue; for (let t = 0; t <= n; t++) { const j = Math.floor(y1 + (y2 - y1) * t / n) * W + Math.floor(x1 + (x2 - x1) * t / n); if (j >= 0 && j < ter.length) ter[j] |= 8; } } }
   // города
   const pl = (await read('ne_10m_populated_places')).features.map(f => f.properties).map(p => ({ n: clean(p.NAME_RU) || clean(p.NAME), a: clean(p.ADM0_A3), pop: p.POP_MAX / 1e3, cap: clean(p.FEATURECLA) === 'Admin-0 capital', lo: p.LONGITUDE, la: p.LATITUDE })).sort((a, b) => (b.cap - a.cap) || b.pop - a.pop);
   const cities = [];
@@ -188,8 +188,8 @@ const LAND_NONE = 255;
       if (got.length >= max) break; if (MERGE[p.a] === c || p.a === c || crimea(p)); else continue; if (c === 'RUS' && /Севастополь|Симферополь/.test(p.n)) continue;
       if (p.cap && got.length || c === 'DNK' && /Нуук/.test(p.n)) { if (got.some(g => g.cap)) p.cap = false; }
       let x = Math.floor(X(p.lo)), y = Math.floor(Y(p.la)), b = null;
-      for (let dy = -13; dy <= 13; dy++) for (let dx = -13; dx <= 13; dx++) { const j = (y + dy) * W + x + dx; if (own[j] === k && (!b || dx * dx + dy * dy < b[0])) b = [dx * dx + dy * dy, x + dx, y + dy]; }
-      if (!b || got.some(g => Math.hypot(g.x - b[1], g.y - b[2]) < 5.6)) continue;
+      for (let dy = -19; dy <= 19; dy++) for (let dx = -19; dx <= 19; dx++) { const j = (y + dy) * W + x + dx; if (own[j] === k && (!b || dx * dx + dy * dy < b[0])) b = [dx * dx + dy * dy, x + dx, y + dy]; }
+      if (!b || got.some(g => Math.hypot(g.x - b[1], g.y - b[2]) < 8)) continue;
       got.push({ n: p.n, x: b[1], y: b[2], pop: Math.round(p.pop), cap: p.cap });
     }
     if (!got.length) { const j = own.indexOf(k); got.push({ n: meta[c].name, x: j % W, y: j / W | 0, pop: 5 }); }
@@ -210,7 +210,7 @@ const LAND_NONE = 255;
   const rle = a => { const b = []; for (let i = 0; i < a.length;) { let n = 1; while (i + n < a.length && a[i + n] === a[i]) n++; b.push(a[i]); let v = n; while (v > 127) { b.push(v & 127 | 128); v >>= 7; } b.push(v); i += n; } return Buffer.from(b).toString('base64'); };
   for (let i = 0; i < own.length; i++) if (own[i] === 255) ter[i] = 0;
   // флаги
-  const { chromium } = require('playwright'), FW = 160, FH = 120, COLS = 16;
+  const { chromium } = require('playwright'), FW = 192, FH = 144, COLS = 16;
   const br = await chromium.launch(), pg = await br.newPage();
   const uris = codes.map(c => 'data:image/svg+xml;base64,' + fs.readFileSync(`${D}/node_modules/flag-icons/flags/4x3/${meta[c].a2}.svg`).toString('base64'));
   const png = await pg.evaluate(async ([u, w, h, n]) => { const cv = document.createElement('canvas'); cv.width = w * n; cv.height = h * Math.ceil(u.length / n); const g = cv.getContext('2d'); let i = 0; for (const s of u) { const im = new Image(w, h); im.src = s; await im.decode(); g.drawImage(im, i % n * w, (i / n | 0) * h, w, h); i++; } return cv.toDataURL('image/png').split(',')[1]; }, [uris, FW, FH, COLS]);

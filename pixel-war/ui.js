@@ -3,7 +3,7 @@ const $ = id => document.getElementById(id), { U, ALAND, W, H, N, SEA, NC, Q, ow
 const cv = $('map'), g = cv.getContext('2d'), clamp = (v, a, b) => v < a ? a : v > b ? b : v, calm = matchMedia('(prefers-reduced-motion:reduce)').matches;
 // Карта порезана на тайлы: в видеопамять уходят только изменившиеся, рисуются только видимые
 const TS = 256, TX = Math.ceil(W / TS), TY = Math.ceil(H / TS), img = new ImageData(W, H), px = new Uint32Array(img.data.buffer), tiles = [];
-for (let y = 0; y < TY; y++) for (let x = 0; x < TX; x++) { const c = document.createElement('canvas'); c.width = Math.min(TS, W - x * TS); c.height = Math.min(TS, H - y * TS); tiles.push({ c, g: c.getContext('2d'), x: x * TS, y: y * TS, w: c.width, h: c.height, d: true }); }
+for (let y = 0; y < TY; y++) for (let x = 0; x < TX; x++) { const c = document.createElement('canvas'); c.width = Math.min(TS, W - x * TS); c.height = Math.min(TS, H - y * TS); const h = document.createElement('canvas'); h.width = Math.ceil(c.width / 2); h.height = Math.ceil(c.height / 2); tiles.push({ c, h2: h, hg: h.getContext('2d'), hd: true, g: c.getContext('2d'), x: x * TS, y: y * TS, w: c.width, h: c.height, d: true }); }
 let S, C, me = -1, sel = -1, tab = 'info', speed = 1, playing = false, mode = 'flag', aim = null, goal = '', acc = 0, last = 0, vw = 0, vh = 0, dpr = 1, sound = true, salvo = 1, brush = -1, lastSpeed = 1;
 const cam = { x: W * .53, y: H * .33, z: 1, tx: null };
 
@@ -19,27 +19,28 @@ const flag = (i, k = '') => { const w = k === 'l' ? 80 : k === 's' ? 20 : 32, h 
 let flagURL = ''; // blob, чтобы не дублировать data: в разметке
 
 // ---------- рамки флагов ----------
-const frame = new Uint16Array(N), stk = new Int32Array(N); let frames = [], labels = [];
-function buildFrames() {
-  frame.fill(0); const comps = [null], by = {};
+const frame = new Uint16Array(N), stk = new Int32Array(ALAND.length); let frames = [], labels = [];
+function buildFrames(ids) { // ids — пересобрать только эти страны
+  const only = ids && frames.length < 50000 ? new Uint8Array(256) : null; if (only) { for (const i of ids) only[i] = 1; for (const i of ALAND) if (only[legal[i]]) frame[i] = 0; } else frame.fill(0);
+  const comps = [null], by = {};
   for (const s of ALAND) {
-    if (frame[s]) continue; const o = legal[s], id = comps.length; let sp = 0, n = 0, x0 = W, x1 = 0, y0 = H, y1 = 0, sx = 0, sy = 0; stk[sp++] = s; frame[s] = id;
+    const o = legal[s]; if (only ? !only[o] || frame[s] : frame[s]) continue; const id = comps.length; let sp = 0, n = 0, x0 = W, x1 = 0, y0 = H, y1 = 0, sx = 0, sy = 0; stk[sp++] = s; frame[s] = id;
     while (sp) { const i = stk[--sp], x = i % W, y = i / W | 0; n++; sx += x; sy += y; if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; if (x > 0 && legal[i - 1] === o && !frame[i - 1]) { frame[i - 1] = id; stk[sp++] = i - 1; } if (x < W - 1 && legal[i + 1] === o && !frame[i + 1]) { frame[i + 1] = id; stk[sp++] = i + 1; } if (y > 0 && legal[i - W] === o && !frame[i - W]) { frame[i - W] = id; stk[sp++] = i - W; } if (y < H - 1 && legal[i + W] === o && !frame[i + W]) { frame[i + W] = id; stk[sp++] = i + W; } }
     const c = { o, n, x0, x1, y0, y1, cx: sx / n, cy: sy / n }; comps.push(c); (by[o] ||= []).push(c);
   }
-  frames = []; labels = [];
+  if (only) labels = labels.filter(l => !only[l.o]); else { frames = []; labels = []; } const f0 = frames.length;
   for (const o in by) {
     const L = by[o].sort((a, b) => b.n - a.n), out = [];
     for (const c of L) { let f = out.find(f => { const g = clamp((f.x1 - f.x0) * .15, 9 * U, 18 * U); return c.x0 - f.x1 < g && f.x0 - c.x1 < g && c.y0 - f.y1 < g && f.y0 - c.y1 < g; }); if (!f) { f = { x0: c.x0, x1: c.x1, y0: c.y0, y1: c.y1, n: 0 }; out.push(f); frames.push(f); } f.x0 = Math.min(f.x0, c.x0); f.x1 = Math.max(f.x1, c.x1); f.y0 = Math.min(f.y0, c.y0); f.y1 = Math.max(f.y1, c.y1); f.n += c.n; c.f = f; }
     const m = L[0]; labels.push({ o: +o, x: m.cx + .5, y: m.cy + .5, w: m.x1 - m.x0 + 1, h: m.y1 - m.y0 + 1, n: m.n });
   }
-  frames.forEach((f, i) => { f.i = i; f.w = f.x1 - f.x0 + 1; f.h = f.y1 - f.y0 + 1; f.m = f.w > 100 ? 0 : f.w > 50 ? 1 : f.w > 22 ? 2 : 3; });
-  for (const i of ALAND) frame[i] = comps[frame[i]].f.i;
+  frames.forEach((f, i) => { if (i < f0) return; f.i = i; f.w = f.x1 - f.x0 + 1; f.h = f.y1 - f.y0 + 1; f.m = f.w > 125 ? 0 : f.w > 60 ? 1 : f.w > 28 ? 2 : 3; });
+  for (const i of ALAND) if (!only || only[legal[i]]) frame[i] = comps[frame[i]].f.i;
   labels.sort((a, b) => b.n - a.n);
 }
 // ---------- покраска ----------
 const depth = new Uint8Array(N);
-function buildSea() { depth.fill(255); let q = []; for (let i = 0; i < N; i++) if (Sim.orig[i] !== SEA) depth[i] = 0; else if (Sim.orig[i - 1] < SEA && i % W || Sim.orig[i + 1] < SEA || Sim.orig[i - W] < SEA || Sim.orig[i + W] < SEA) { depth[i] = 1; q.push(i); } for (let d = 2; d < 50 && q.length; d++) { const n = []; for (const i of q) for (const k of [-1, 1, -W, W]) if (depth[i + k] === 255) { depth[i + k] = d; n.push(i + k); } q = n; } }
+function buildSea() { depth.fill(255); let q = []; for (let i = 0; i < N; i++) if (Sim.orig[i] !== SEA) depth[i] = 0; else if (Sim.orig[i - 1] < SEA && i % W || Sim.orig[i + 1] < SEA || Sim.orig[i - W] < SEA || Sim.orig[i + W] < SEA) { depth[i] = 1; q.push(i); } for (let d = 2; d < 34 * U && q.length; d++) { const n = []; for (const i of q) for (const k of [-1, 1, -W, W]) if (depth[i + k] === 255) { depth[i + k] = d; n.push(i + k); } q = n; } }
 const pack = (r, G, b) => 255 << 24 | b << 16 | G << 8 | r, SEAC = [[74, 151, 176], [49, 121, 151], [38, 103, 134], [31, 90, 120], [27, 80, 109]];
 let modeC = [];
 function calcMode() {
@@ -85,15 +86,16 @@ let fx = [], hot = [], units = new Map(), shake = 0; const boom = (cell, r, t) =
 let ac; function noise(d, f, v) { if (!sound || !playing) return; try { ac ||= new AudioContext(); const n = ac.sampleRate * d | 0, b = ac.createBuffer(1, n, ac.sampleRate), a = b.getChannelData(0); let q = 0; for (let i = 0; i < n; i++) { if (i % 9 === 0) q = Math.random() * 2 - 1; a[i] = q * (1 - i / n) ** 2; } const s = ac.createBufferSource(), l = ac.createBiquadFilter(), G = ac.createGain(); l.frequency.value = f; G.gain.value = v; s.buffer = b; s.connect(l).connect(G).connect(ac.destination); s.start(); } catch { } }
 let lastSnd = 0; const seen = c => { const p = toS(c % W, c / W | 0); return p[0] > 0 && p[1] > 0 && p[0] < vw && p[1] < vh; };
 function events() {
-  let full = false, nw = false; const now = performance.now();
+  let full = false, nw = false, part = null; const now = performance.now();
   for (const e of Sim.drain()) {
     if (e.k === 'flip') { repaint(e.i); if (hot.length < 700) hot.push([e.i, now]); }
-    else if (e.k === 'full') full = true; else if (e.k === 'news') { nw = true; if (e.n.kind === 'nuke' && playing) toast(e.n.text); if (playing && me >= 0 && e.n.who.includes(me) && (e.n.kind === 'war' || e.n.kind === 'peace')) toast(e.n.text); }
+    else if (e.k === 'full') full = true; else if (e.k === 'part') part = (part || []).concat(e.ids); else if (e.k === 'news') { nw = true; if (e.n.kind === 'nuke' && playing) toast(e.n.text); if (playing && me >= 0 && e.n.who.includes(me) && (e.n.kind === 'war' || e.n.kind === 'peace')) toast(e.n.text); }
     else if (e.k === 'boom') { boom(e.cell, e.r); if (seen(e.cell) && now - lastSnd > 90) { lastSnd = now; noise(.35, 420, .1); } }
     else if (e.k === 'strike') { for (let k = 0; k < Math.min(5, e.hits); k++) { const a = Math.random() * 6.3, r = Math.random() * 2.2, c = e.cell + (Math.cos(a) * r | 0) + (Math.sin(a) * r | 0) * W; setTimeout(() => boom(c, e.kind === 'miss' ? 1.5 : .9), k * 90); } if (e.hits < e.n) boom(e.cell - W * 4 + (Math.random() * 5 | 0), .7, 'air'); if (seen(e.cell) && now - lastSnd > 90) { lastSnd = now; noise(.3, e.kind === 'miss' ? 600 : 900, .06); } }
     else if (e.k === 'nuke') { boom(e.cell, 9, 'nuke'); shake = calm ? 0 : now + 1100; noise(2.6, 170, .5); } else if (e.k === 'aid') boom(e.cell, 1.4, 'aid');
   }
-  if (full) { buildFrames(); paintAll(); units.clear(); } if (nw) newsD = true;
+  if (full) { buildFrames(); paintAll(); units.clear(); }
+  else if (part) { buildFrames(part); const m = new Uint8Array(256); for (const i of part) m[i] = 1; for (const i of ALAND) if (m[own[i]] || m[legal[i]]) { px[i] = color(i); mark(i); } } if (nw) newsD = true;
 }
 function moveUnits() { // бойцы держатся линии фронта
   const L = new Map(); for (let q = 0; q < Sim.frontN; q++) { const i = Sim.frontCell(q), o = own[i], e = Sim.frontAtk(q); if (!Sim.eq[o * Q + e]) continue; const k = o * Q + e; let a = L.get(k); if (!a) L.set(k, a = []); a.push(i); }
@@ -105,7 +107,8 @@ function moveUnits() { // бойцы держатся линии фронта
 // ---------- камера ----------
 const toS = (x, y) => [(x - cam.x) * cam.z + vw / 2, (y - cam.y) * cam.z + vh / 2], toW = (x, y) => [(x - vw / 2) / cam.z + cam.x, (y - vh / 2) / cam.z + cam.y];
 const minZ = () => Math.min(vw / W, vh / H);
-function fix() { cam.z = clamp(cam.z, minZ(), 26); const hw = vw / 2 / cam.z, hh = vh / 2 / cam.z; cam.x = hw * 2 >= W ? W / 2 : clamp(cam.x, hw, W - hw); const pad = 90 / cam.z; cam.y = hh * 2 >= H ? H / 2 : clamp(cam.y, hh - pad, H - hh + pad); }
+function fix() { cam.z = clamp(cam.z, minZ(), 26); const hw = vw / 2 / cam.z, hh = vh / 2 / cam.z; // в центр экрана можно вывести любую точку карты, даже самый край
+  const free = cam.z > minZ() * 1.02, mx = Math.min(hw, W / 2), my = Math.min(hh, H / 2); cam.x = free ? clamp(cam.x, 0, W) : clamp(cam.x, mx, W - mx); cam.y = free ? clamp(cam.y, 0, H) : clamp(cam.y, my, H - my); }
 function goTo(cell, z) { if (cell < 0) return; cam.tx = cell % W; cam.ty = cell / W | 0; cam.tz = Math.max(cam.z, (z || 4) / U); if (calm) { cam.x = cam.tx; cam.y = cam.ty; cam.z = cam.tz; cam.tx = null; fix(); } }
 function zoom(f, x, y) { const [a, b] = toW(x, y); cam.z = clamp(cam.z * f, minZ(), 26); cam.x = a - (x - vw / 2) / cam.z; cam.y = b - (y - vh / 2) / cam.z; cam.tx = null; fix(); }
 function resize() { dpr = Math.min(2, devicePixelRatio || 1); vw = innerWidth; vh = innerHeight; cv.width = vw * dpr; cv.height = vh * dpr; fix(); }
@@ -129,8 +132,8 @@ function draw(now, dt) {
   const q = cam.x + '|' + cam.y + '|' + cam.z + '|' + vw + '|' + vh + '|' + sel; if (playing && !speed && cam.tx === null && !fx.length && !hot.length && q === sig && now - (draw.t || 0) < 120) return; sig = q; draw.t = now; // на паузе не жжём батарею
   if (cam.tx !== null) { const k = 1 - Math.pow(.004, dt); cam.x += (cam.tx - cam.x) * k; cam.y += (cam.ty - cam.y) * k; cam.z += (cam.tz - cam.z) * k; if (Math.abs(cam.tx - cam.x) < .3 && Math.abs(cam.tz - cam.z) < .05) cam.tx = null; fix(); }
   const z = cam.z, zu = z * U; let sx = 0, sy = 0; if (now < shake) { sx = (Math.random() - .5) * 12; sy = (Math.random() - .5) * 12; }
-  g.setTransform(dpr, 0, 0, dpr, 0, 0); g.fillStyle = 'rgb(27,80,109)'; g.fillRect(0, 0, vw, vh); g.translate(sx, sy); g.imageSmoothingEnabled = z * dpr < 1; const [ox, oy] = toS(0, 0), sn = v => Math.round(v * dpr) / dpr;
-  for (const t of tiles) { const x0 = sn(ox + t.x * z), y0 = sn(oy + t.y * z), x1 = sn(ox + (t.x + t.w) * z), y1 = sn(oy + (t.y + t.h) * z); if (x1 < -20 || y1 < -20 || x0 > vw + 20 || y0 > vh + 20) continue; if (t.d) { t.d = false; t.g.putImageData(img, -t.x, -t.y, t.x, t.y, t.w, t.h); } g.drawImage(t.c, x0, y0, x1 - x0, y1 - y0); } g.imageSmoothingEnabled = false;
+  g.setTransform(dpr, 0, 0, dpr, 0, 0); g.fillStyle = 'rgb(27,80,109)'; g.fillRect(0, 0, vw, vh); g.translate(sx, sy); g.imageSmoothingEnabled = z * dpr < .75; const [ox, oy] = toS(0, 0), sn = v => Math.round(v * dpr) / dpr, half = z * dpr < .75; // издалека рисуем уменьшенную копию
+  for (const t of tiles) { const x0 = sn(ox + t.x * z), y0 = sn(oy + t.y * z), x1 = sn(ox + (t.x + t.w) * z), y1 = sn(oy + (t.y + t.h) * z); if (x1 < -20 || y1 < -20 || x0 > vw + 20 || y0 > vh + 20) continue; if (t.d) { t.d = false; t.hd = true; t.g.putImageData(img, -t.x, -t.y, t.x, t.y, t.w, t.h); } if (half && t.hd) { t.hd = false; t.hg.drawImage(t.c, 0, 0, t.w / 2, t.h / 2); } g.drawImage(half ? t.h2 : t.c, x0, y0, x1 - x0, y1 - y0); } g.imageSmoothingEnabled = false;
   const vt = S.t + acc * .25, on = (x, y, m = 30) => x > -m && y > -m && x < vw + m && y < vh + m;
   // раскалённая линия фронта
   if (zu > .8) for (let q = 0; q < Sim.frontN; q++) { const i = Sim.frontCell(q); if ((q * 7 + (now / 130 | 0)) % 5 > 1) continue; const x = ox + (i % W) * z, y = oy + (i / W | 0) * z; if (on(x, y)) { g.fillStyle = (q + (now / 200 | 0)) % 3 ? '#ff7a1a' : '#fff2a8'; const s = Math.max(1, z * .45); g.fillRect(x + z * .28, y + z * .28, s, s); } }
@@ -171,13 +174,13 @@ function loop(now) {
   requestAnimationFrame(loop);
 }
 const T0 = new Date(2027, 0, 1); const dateS = d => { const t = new Date(T0); t.setDate(t.getDate() + d); return t; };
-let domT = 0, newsD = false; // интерфейс обновляем не чаще 4 раз в секунду, даже на 10×
+let domT = 0, saveT = 0, newsD = false; // интерфейс обновляем не чаще 4 раз в секунду, даже на 10×
 function daily() {
-  const n = performance.now(); if (n - domT > 240) { domT = n; drawTop(); drawWars(); if (newsD) { newsD = false; drawNews(); } if (!ptr.size && !panelBusy) drawPanel(); } if (S.prompts.length && $('modal').hidden) prompt(); if (mode !== 'flag' && Math.floor(S.t) % 5 === 0) paintAll(); if (Math.floor(S.t) % 30 === 0) store();
+  const n = performance.now(); if (n - domT > 240) { domT = n; drawTop(); drawWars(); if (newsD) { newsD = false; drawNews(); } if (!ptr.size && !panelBusy) drawPanel(); } if (S.prompts.length && $('modal').hidden) prompt(); if (mode !== 'flag' && Math.floor(S.t) % 5 === 0) paintAll(); if (Math.floor(S.t) % 30 === 0 && n - saveT > 40000) { saveT = n; store(); }
 }
 
 // ---------- сохранение ----------
-const KEY = 'pixelwar2'; function pack2() { return { save: Sim.save(), me }; }
+const KEY = 'pixelwar3'; function pack2() { return { save: Sim.save(), me }; }
 function store() { try { localStorage.setItem(KEY, JSON.stringify(pack2())); return true; } catch { return false; } }
 function saved() { try { return JSON.parse(localStorage.getItem(KEY)); } catch { return null; } }
 function resume(o) { Sim.load(o.save); S = Sim.S; C = Sim.C; me = o.me; S.me = me; begin(); }
@@ -274,7 +277,7 @@ function prompt() {
   else if (p.type === 'dead') modal('Твоя страна пала', `Государство исчезло с карты ${dateS(Math.floor(S.t)).toLocaleDateString('ru')}. Можно смотреть, что будет с миром дальше.`, [['Смотреть в режиме бога', () => { me = S.me = -1; sel = -1; drawTools(); }], ['В меню', menu]], S.me);
 }
 // --- клики по карте ---
-function pickAt(x, y) { const [a, b] = toW(x, y), X = Math.floor(a), Y = Math.floor(b); if (X < 0 || Y < 0 || X >= W || Y >= H) return [-1, -1]; const c = Y * W + X; let best = -1, bd = 1e9; const r = Math.ceil(clamp(9 / cam.z, 0, 7)); if (own[c] !== SEA && C[own[c]].cells > 180) return [c, c]; for (let j = -r; j <= r; j++) for (let i = -r; i <= r; i++) { const k = c + j * W + i; if (own[k] === undefined || own[k] === SEA) continue; const d = i * i + j * j - (C[own[k]].cells < 80 ? 6 : 0) + (own[c] !== SEA && C[own[k]].cells > 180 ? 8 : 0); if (d < bd) { bd = d; best = k; } } return [c, best]; }
+function pickAt(x, y) { const [a, b] = toW(x, y), X = Math.floor(a), Y = Math.floor(b); if (X < 0 || Y < 0 || X >= W || Y >= H) return [-1, -1]; const c = Y * W + X; let best = -1, bd = 1e9; const r = Math.ceil(clamp(9 / cam.z, 0, 10)); if (own[c] !== SEA && C[own[c]].cells > 360) return [c, c]; for (let j = -r; j <= r; j++) for (let i = -r; i <= r; i++) { const k = c + j * W + i; if (own[k] === undefined || own[k] === SEA) continue; const d = i * i + j * j - (C[own[k]].cells < 160 ? 6 : 0) + (own[c] !== SEA && C[own[k]].cells > 360 ? 8 : 0); if (d < bd) { bd = d; best = k; } } return [c, best]; }
 function tap(x, y) {
   const [c, l] = pickAt(x, y); if (!aim) { select(l < 0 ? -1 : own[l]); return; } const a = actor(), k = aim.k; if (k === 'paint') return; if (a < 0) return toast('Сначала выбери страну, которая будет действовать'); if (l < 0) return; const o = own[l];
   if (k.startsWith('t:')) { const q = k.slice(2); setAim(null); act(q, a, o); return; }
@@ -304,7 +307,7 @@ $('panel').addEventListener('change', e => e.target.blur()); $('panel').addEvent
 $('tools').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; const k = b.dataset.t; if (k === 'mode') { const m = ['flag', 'pol', 'rel', 'mil', 'eco']; mode = m[(m.indexOf(mode) + 1) % 5]; if (mode === 'rel' && actor() < 0) toast('Выбери страну, чтобы увидеть её друзей и врагов'); paintAll(); return drawTools(); } if (aim?.k === k) return setAim(null); if (k === 'paint') brush = sel; else if (actor() < 0) toast('Сначала выбери страну на карте'); if (k !== 'paint' && actor() < 0) return; setAim({ k, text: k === 'paint' && brush >= 0 ? `Кисть: ${C[brush].name}. Закрашивай карту` : '' }); });
 const setSpeed = v => { if (v) lastSpeed = v; speed = v; drawSpeed(); };
 $('speeds').addEventListener('click', e => { const b = e.target.closest('button'); if (b) setSpeed(+b.dataset.sp); });
-$('sys').addEventListener('click', e => { const k = e.target.closest('button')?.dataset.sys; if (k === 'snd') { sound = !sound; drawSpeed(); } else if (k === 'menu') modal('Пауза', 'Игра сама сохраняется каждые 30 дней в этом браузере.', [['Продолжить'], [sound ? 'Выключить звук' : 'Включить звук', () => { sound = !sound; drawSpeed(); }], ['Сохранить', () => toast(store() ? 'Сохранено' : 'Браузер не дал сохранить')], ['Выйти в меню', () => { store(); menu(); }, 'red']]); });
+$('sys').addEventListener('click', e => { const k = e.target.closest('button')?.dataset.sys; if (k === 'snd') { sound = !sound; drawSpeed(); } else if (k === 'menu') modal('Пауза', 'Игра сама сохраняется в этом браузере примерно раз в минуту и при выходе.', [['Продолжить'], [sound ? 'Выключить звук' : 'Включить звук', () => { sound = !sound; drawSpeed(); }], ['Сохранить', () => toast(store() ? 'Сохранено' : 'Браузер не дал сохранить')], ['Выйти в меню', () => { store(); menu(); }, 'red']]); });
 $('meBtn').addEventListener('click', () => { if (me >= 0) select(me, true); else { sel = -1; drawPanel(true); drawTools(); } }); $('feedT').addEventListener('click', () => $('feed').classList.toggle('min'));
 $('news').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; const n = S.news[b.dataset.n]; goTo(n.cell >= 0 ? n.cell : n.who.length ? Sim.capCell(C[n.who[0]]) : -1, 4); });
 $('wars').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; const w = S.wars.find(w => w.id == b.dataset.w); if (!w) return; for (let q = 0, s = Math.random() * Sim.frontN | 0; q < Sim.frontN; q++) { const i = Sim.frontCell((q + s) % Sim.frontN), o = own[i], a = Sim.frontAtk((q + s) % Sim.frontN); if (w.a.includes(o) && w.b.includes(a) || w.b.includes(o) && w.a.includes(a)) return goTo(i, 6); } goTo(Sim.capCell(C[w.b[0]]), 4); });
