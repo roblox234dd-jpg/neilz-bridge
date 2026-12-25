@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<title>Пиксельная война</title>
+<meta name="claude:search" content="Песочница-стратегия на пиксельной карте мира: 198 стран, флаги прямо на территориях, одна секунда равна одному дню. Игрок выбирает страну или режим бога, объявляет войны, запускает ракеты, высаживает десант, шлёт гуманитарку, заключает союзы и ведёт экономику. Похоже на Ages of Conflict и Hearts of Iron.">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Handjet:wght@700&family=PT+Sans:wght@400;700&display=swap">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<canvas id="map" tabindex="0" aria-label="Карта мира"></canvas>
+
+<header id="top" hidden>
+  <button id="meBtn" title="Моя страна"></button>
+  <div id="res"></div>
+  <div id="clock"><b id="date"></b><span id="speeds"></span></div>
+  <div id="sys"></div>
+</header>
+
+<section id="feed" hidden><button id="feedT">События</button><div id="news"></div></section>
+<aside id="panel" hidden></aside>
+<nav id="tools" hidden></nav>
+<div id="hint" hidden></div>
+<div id="wars" hidden></div>
+<div id="tip" hidden></div>
+<div id="modal" hidden></div>
+
+<section id="start">
+  <div class="box">
+    <h1>Пиксельная война</h1>
+    <p>Весь мир, <b id="cnt"></b> стран, живые фронты. Одна секунда — один день.</p>
+    <div class="row" id="modes"></div>
+    <label for="q">Или выбери страну</label>
+    <input id="q" type="search" placeholder="Поиск: Польша, Япония…" autocomplete="off">
+    <div id="grid"></div>
+    <div class="opts">
+      <label for="tens">Мир вокруг</label>
+      <select id="tens"><option value="0">Спокойный: ИИ сам не нападает</option><option value="1" selected>Как в жизни: войны иногда</option><option value="2">Напряжённый: войны часто</option><option value="3">Полный хаос</option></select>
+      <label class="chk"><input id="nk" type="checkbox" checked> ИИ может применить ядерное оружие</label>
+    </div>
+    <small>Цифры по армиям и экономике — округлённые игровые оценки. Карта: Natural Earth.</small>
+  </div>
+</section>
+<script src="data.js"></script>
+<script src="sim.js"></script>
+<script src="ui.js"></script>
+</body>
+</html>
