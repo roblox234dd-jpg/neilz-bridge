@@ -540,11 +540,11 @@ const Sim = (() => {
   }
   function zombies() {
     const z = S.z; if (zFull) { zFull = false; for (const i of zl) zin[i] = 0; zl.length = 0; for (const i of LAND) if (own[i] === ZOM) for (let d = 0; d < 4; d++) if (own[i + D4[d]] !== ZOM && own[i + D4[d]] !== SEA) { zadd(i); break; } }
-    const rush = z.rush > S.t ? 5 : 1, H0 = z.h * rush; zlen.fill(0);
+    const rush = z.rush > S.t ? 5 : 1, H0 = z.h * rush, pm = S.t - z.t < 40 ? .8 : S.t < z.rush ? .6 : 0; zlen.fill(0);
     for (let q = 0; q < zl.length; q++) {
       const i = zl[q]; let n = 0, j = -1; if (own[i] === ZOM) for (let d = 0; d < 4; d++) { const k = i + D4[d], o = own[k]; if (o !== ZOM && o !== SEA) { n++; zlen[o]++; if (j < 0 || R() < 1 / n) j = k; } }
       if (!n) { zin[i] = 0; zl[q--] = zl[zl.length - 1]; zl.pop(); continue; } if (edge[j]) continue;
-      const o = own[j], str = zstr[o] || 1, p = H0 / (H0 + str), hard = (ter[j] & 7) === 3 ? .5 : cityIx[j] >= 0 ? .4 : 1; let zn = 0; for (let d = 0; d < 4; d++) if (own[j + D4[d]] === ZOM) zn++;
+      const o = own[j], str = zstr[o] || 1, p = Math.max(pm, H0 / (H0 + str)), hard = (ter[j] & 7) === 3 ? .5 : cityIx[j] >= 0 ? .4 : 1; let zn = 0; for (let d = 0; d < 4; d++) if (own[j + D4[d]] === ZOM) zn++;
       if (R() < .42 * p * hard * (.35 + .4 * zn) * (rad[j] ? .15 : 1)) infect(j); else if (R() < .3 * (1 - p) * (.35 + .35 * n) && p < .75) assign(i, o);
     }
   }
@@ -557,6 +557,7 @@ const Sim = (() => {
     const part = Z.cells / ALAND.length; if (z.cure < 100 && Math.floor(S.t - z.t) % 75 === 74) { z.mut++; z.h *= 1.18; news('zombie', `Вирус мутировал: зомби стали ${pick(['быстрее', 'сильнее', 'умнее', 'живучее'])}. Стадия ${z.mut + 1}`, []); }
     if (z.cure < 100 && R() < .004 + part * .05) { const c = pick(S.cities.filter(c => own[c.cell] !== ZOM && c.pop > 100)); if (c) { const old = z.rush; outbreak(c.cell, 2); z.rush = Math.max(old || 0, S.t + 10); } }
     if (Math.floor(S.t) % 12 === 0) ev.push({ k: 'part', ids: [ZOM, ...C.filter(c => c.alive && zlen[c.id]).map(c => c.id)] });
+    if (z.cure < 60 && part < .012 && R() < (Z.cells ? .05 : 1)) { const c = pick(S.cities.filter(c => own[c.cell] !== ZOM && c.pop > 300)); if (c) outbreak(c.cell, 4); } // пока лекарства нет, вирус всплывает снова: кто-то улетел заражённым рейсом
     if (!Z.cells) { news('peace', `Человечество победило зомби. Погибло ${fmt(z.dead * 1e6)}`, []); S.prompts.push({ type: 'zend', win: 1, dead: z.dead, days: Math.floor(S.t - z.t), al }); S.z = null; neighbors(); } else if (!al) { S.prompts.push({ type: 'zend', win: 0, dead: z.dead, days: Math.floor(S.t - z.t), al }); S.z = null; }
   }
   function cleanse(cell, r, by) { const x = cell % W, y = cell / W | 0, k = Math.round(r * U); for (let b = -k; b <= k; b++) for (let a = -k; a <= k; a++) { const j = (y + b) * W + x + a; if (a * a + b * b <= k * k && own[j] === ZOM && !edge[j]) assign(j, C[orig[j]].alive ? orig[j] : by); } }
