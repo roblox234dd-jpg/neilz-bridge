@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Пиксельная война</title>
-<meta name="claude:search" content="Песочница-стратегия на пиксельной карте мира: 198 стран, флаги прямо на территориях, одна секунда равна одному дню. Игрок выбирает страну или режим бога, объявляет войны, запускает ракеты, высаживает десант, шлёт гуманитарку, заключает союзы и ведёт экономику. Похоже на Ages of Conflict и Hearts of Iron.">
+<meta name="claude:search" content="Песочница-стратегия на пиксельной карте мира: 198 стран, флаги прямо на территориях, одна секунда равна одному дню. Игрок выбирает страну или режим бога, объявляет войны, запускает ракеты, высаживает десант, шлёт гуманитарку, заключает союзы и ведёт экономику. Есть сценарии: зомби-апокалипсис, королевская битва стран, Третья мировая. Похоже на Ages of Conflict и Hearts of Iron.">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Handjet:wght@700&family=PT+Sans:wght@400;700&display=swap">
 <link rel="stylesheet" href="style.css">
@@ -30,6 +30,7 @@
   <div class="box">
     <h1>Пиксельная война</h1>
     <p>Весь мир, <b id="cnt"></b> стран, живые фронты. Одна секунда — один день.</p>
+    <div class="row" id="scen" aria-label="Сценарий"></div>
     <div class="row" id="modes"></div>
     <label for="q">Или выбери страну</label>
     <input id="q" type="search" placeholder="Поиск: Польша, Япония…" autocomplete="off">

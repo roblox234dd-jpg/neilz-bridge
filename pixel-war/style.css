@@ -92,3 +92,6 @@ input[type=search],select{width:100%;min-height:44px;font-size:16px;padding:6px 
 #hint{top:calc(142px + env(safe-area-inset-top,0px))}#grid{height:200px}.opts{grid-template-columns:1fr}
 body.pan #feed,body.pan #tools,body.pan #wars{display:none}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+#scen{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}#scen button{min-height:70px;font-size:20px;line-height:1;padding:8px;flex:none}#scen button small{font-size:13px;line-height:1.2}#scen .on small{color:#fff}
+@media(max-width:700px){#scen{grid-template-columns:1fr 1fr}#scen button{min-height:58px}#grid{height:150px;min-height:90px}.box{gap:6px}#wars{max-height:230px;width:176px}}
+#news .zombie{background:#cfe0a8}.rk{display:flex;align-items:center;gap:7px;padding:3px 0;font-size:15px}.rk b{width:22px}.rk span{flex:0 1 auto;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}.rk i:not(.flag){height:10px;background:var(--red);margin-left:auto;flex:none}.rk em{font-style:normal;width:92px;text-align:right;flex:none;color:var(--dim)}

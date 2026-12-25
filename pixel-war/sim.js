@@ -2,7 +2,8 @@
 // Один шаг step() = 6 часов, четыре шага = сутки.
 const Sim = (() => {
   const D = typeof DATA !== 'undefined' ? DATA : require('./data.js');
-  const { W, H } = D, N = W * H, SEA = 255, NC = D.countries.length, Q = 256;
+  if (D.countries.at(-1)[0] !== 'ZOM') D.countries.push(['ZOM', 'Зомби', .001, 'Zombie', 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 'N', 0]); // особая «страна»: не живёт, а заражает
+  const { W, H } = D, N = W * H, SEA = 255, NC = D.countries.length, Q = 256, ZOM = NC - 1;
   const U = W / 1600, A2 = U * U; // баланс настроен на сетке 1600: длины умножаем на U, площади на A2
   const b64 = s => typeof atob === 'function' ? Uint8Array.from(atob(s), c => c.charCodeAt(0)) : new Uint8Array(Buffer.from(s, 'base64'));
   const unrle = (s, out) => { const b = b64(s); let p = 0; for (let i = 0; i < b.length;) { const v = b[i++]; let n = 0, sh = 0, c; do { c = b[i++]; n += (c & 127) * 2 ** sh; sh += 7; } while (c > 127); out.fill(v, p, p += n); } return out; };
@@ -40,13 +41,15 @@ const Sim = (() => {
 
   function news(kind, text, who = [], cell = -1) { const n = { d: Math.floor(S.t), kind, text, who, cell }; S.news.unshift(n); if (S.news.length > 160) S.news.length = 160; ev.push({ k: 'news', n }); }
 
+  function mk(r, id) {
+    const [code, name, pop, region, troops, reserve, tanks, arty, planes, ships, ad, miss, drones, nukes, tech, milp, gdp0, bloc, aggr] = r, m = milp / 100, gdp = Math.max(gdp0, .02, pop * .3);
+    return { id, code, name, pop, pop0: pop, region, troops, base: troops, reserve, tanks, arty, planes, ships, ad, miss, drones, nukes, tech, gdp, gdp0: gdp, bloc, aggr, cash: gdp * .04, debt: gdp * .5, tax: clamp(0.235 + m, .1, .6), mil: m, mil0: m, soc: .22, stab: clamp(45 + tech * .4 - (m > .1 ? 8 : 0), 25, 85), exh: 0, mob: 0, stance: 1, auto: true, focus: -1, prod: { tanks: 2, arty: 3, planes: 2, ships: 1, ad: 2, miss: 3, drones: 3 }, alive: code !== 'ZOM', cap: 0, lord: -1, dead: 0, civ: 0, ref: 0, cool: 0, cells: 0, core: 0, legal: 0, capLost: false, econ: 1, sancF: 0, pw: 0, nk: 0, today: 0, out: false };
+  }
   function init(opt = {}) {
     own.set(orig); legal.set(orig); rad.fill(0); radL = []; rel.fill(0); ally.fill(0); ev = [];
-    S = { t: 0, me: -1, tension: opt.tension ?? 1, aiNukes: opt.aiNukes ?? true, wars: [], wid: 1, flights: [], fid: 1, sched: [], news: [], prompts: [], occ: [], sanc: {}, truce: {}, fronts: {}, nukes: 0, dead: 0, civ: 0, phase: 0 };
-    C = S.c = D.countries.map((r, id) => {
-      const [code, name, pop, region, troops, reserve, tanks, arty, planes, ships, ad, miss, drones, nukes, tech, milp, gdp0, bloc, aggr] = r, m = milp / 100, gdp = Math.max(gdp0, .02, pop * .3);
-      return { id, code, name, pop, pop0: pop, region, troops, base: troops, reserve, tanks, arty, planes, ships, ad, miss, drones, nukes, tech, gdp, gdp0: gdp, bloc, aggr, cash: gdp * .04, debt: gdp * .5, tax: clamp(0.235 + m, .1, .6), mil: m, mil0: m, soc: .22, stab: clamp(45 + tech * .4 - (m > .1 ? 8 : 0), 25, 85), exh: 0, mob: 0, stance: 1, auto: true, focus: -1, prod: { tanks: 2, arty: 3, planes: 2, ships: 1, ad: 2, miss: 3, drones: 3 }, alive: true, lord: -1, dead: 0, civ: 0, ref: 0, cool: 0, cells: 0, core: 0, legal: 0, capLost: false, econ: 1, sancF: 0, pw: 0, nk: 0, today: 0, out: false };
-    });
+    S = { t: 0, me: -1, tension: opt.tension ?? 1, aiNukes: opt.aiNukes ?? true, wars: [], wid: 1, flights: [], fid: 1, sched: [], news: [], prompts: [], occ: [], sanc: {}, truce: {}, fronts: {}, nukes: 0, dead: 0, civ: 0, phase: 0, mode: opt.mode || '', z: null, fav: -1 };
+    C = S.c = D.countries.map(mk); zFull = true;
+
     S.cities = D.cities.map(([name, c, x, y, pop, cap], i) => { if (cap) C[c].cap = i; return { name, o: c, cell: y * W + x, pop, hp: 1, cap }; });
     indexCities(); recount();
     const F = { W: { W: 62, R: -50, C: -22, I: -45, G: 25, S: 25, T: 25, N: 12 }, R: { R: 60, C: 45, I: 45, S: 5, G: 10, T: 10, N: 12 }, C: { C: 55, I: 30, N: 15, G: 20, S: 10, T: 10 }, I: { I: 70, G: -25, S: -40, N: 5, T: 5 }, G: { G: 65, S: 45, T: 25, N: 12 }, S: { S: 35, N: 8, T: 5 }, T: { T: 60, N: 12 }, N: { N: 12 } };
@@ -54,6 +57,7 @@ const Sim = (() => {
     for (const [a, b, v] of [...pairs(FRIENDS), ...pairs(FOES)]) setRel(a, b, v);
     for (const [, m, p] of ALLIANCES) for (const a of m) for (const b of m) if (a !== b) { const i = ix[a], j = ix[b]; setAlly(i, j, Math.max(ally[i * Q + j], p)); if (rel[i * Q + j] < 30 && !(a + b === 'GRCTUR' || a + b === 'TURGRC')) setRel(i, j, 40); }
     for (const [a, b, p] of pairs(PACTS)) { setAlly(a, b, Math.max(p, ally[a * Q + b])); if (rel[a * Q + b] < 40) setRel(a, b, p > 30 ? 55 : 40); }
+    if (S.mode === 'royale') for (const c of C) { ally.fill(0); c.aggr = 7; c.ships = Math.max(3, c.ships); c.planes = Math.max(20, c.planes); c.troops = Math.max(c.troops, 3); c.base = Math.max(c.base, 3); } // каждый сам за себя
     rebuild(); neighbors(); for (const c of C) c.pw = power(c); buildSea();
     news('inner', 'На планете пока мир. Надолго ли?'); ev.push({ k: 'full' });
     return S;
@@ -145,7 +149,7 @@ const Sim = (() => {
       const war = E._sh > S.t ? 1 + (E._sh - S.t) / 30 * .5 : 1, nz = 1 + .3 * noise(x / U, y / U, t, e + o * .37);
       const r = pe * (compF[compAt(ne, e)] ?? 1) * st[E.stance] * foc * war * Math.max(.3, nz) / ((po + .15) * (1 - .55 * Math.min(1, lost(O))) * (compF[compAt(i, o)] ?? 1) * sd[O.stance] * 1.35 * tf * (ter[i] & 8 ? 1.3 : 1) * city * (1 + f.fort));
       if (r <= 1) continue;
-      const dens = po * U / f.len, spd = U * Math.min(1, .21 * Math.pow(Math.min(r, 9) - 1, 1.5)) / (1 + dens * .5) / Math.max(.35, cosL[y]) * (rad[i] ? .4 : 1) * (f.slowBy === e ? f.slow : 1) * ((compF[compAt(i, o)] ?? 1) < .2 ? 3 : 1);
+      const dens = po * U / f.len, spd = U * Math.min(1, .21 * Math.pow(Math.min(r, 9) - 1, 1.5)) / (1 + dens * .5) / Math.max(.35, cosL[y]) * (rad[i] ? .4 : 1) * (f.slowBy === e ? f.slow : 1) * (S.mode === 'royale' ? 2.2 : 1) * ((compF[compAt(i, o)] ?? 1) < .2 ? 3 : 1);
       if (R() < spd * .25 * (.35 + .4 * fn[q])) { flip(i, e); f.mv++; flips++; }
     }
     return flips;
@@ -255,7 +259,8 @@ const Sim = (() => {
     if (kind === 'nuke') news('nuke', `ЯДЕРНЫЙ ПУСК! ${c.name} запускает ракеты. Цель: ${C[own[cell]]?.name ?? 'океан'}`, [o], cell); return '';
   }
   function impact(f) {
-    const t = own[f.to]; if (t === SEA) { ev.push({ k: 'boom', cell: f.to, r: 3 }); return; } if (f.kind !== 'nuke' && !eq[f.o * Q + t]) return; // война кончилась, пока летело
+    const t = own[f.to]; if (t === SEA) { ev.push({ k: 'boom', cell: f.to, r: 3 }); return; } if (t === ZOM && f.kind !== 'nuke') { ev.push({ k: 'strike', cell: f.to, hits: 4, n: 4, kind: f.kind }); return cleanse(f.to, 2.2, f.o); }
+    if (f.kind !== 'nuke' && !eq[f.o * Q + t]) return; // война кончилась, пока летело
     const T = C[t], A = C[f.o];
     const x = T.ad * Math.pow(T.tech / 60, 1.5) / (3 + Math.sqrt(T.legal) / U / 3) * .35, ic = Math.min(.92, x / (x + 1)) * (f.kind === 'nuke' ? .3 : f.kind === 'miss' ? .85 : 1);
     if (f.kind === 'nuke') { if (R() < ic) { news('nuke', `${T.name}: ядерная ракета перехвачена`, [t], f.to); ev.push({ k: 'boom', cell: f.to, r: 5, air: 1 }); T.ad *= .97; retaliate(t, f.o); return; } nuke(f.to, f.o); return; }
@@ -265,15 +270,15 @@ const Sim = (() => {
     const k = Math.min(T.troops * .01, hits * (m ? .02 : .006)); T.troops -= k; T.dead += k * 350; S.dead += k * 350; if (A) T.arty *= 1 - Math.min(.01, hits * .0002);
   }
   function nearCity(cell, r) { let b = -1, bd = r * r * A2; const x = cell % W, y = cell / W | 0; S.cities.forEach((c, i) => { const d = (c.cell % W - x) ** 2 + ((c.cell / W | 0) - y) ** 2; if (d <= bd) { bd = d; b = i; } }); return b; }
-  let radL = [];
-  function nuke(cell, by) {
-    const x = cell % W, y = cell / W | 0, r = Math.round(7 * U), hit = {}; S.nukes++;
+  let radL = []; const zNear = c => zin[c] || zin[c + 1] || zin[c - 1] || zin[c + W] || zin[c - W];
+  function nuke(cell, by, big) {
+    if (by >= 0 && own[cell] === ZOM) cleanse(cell, 8, by); const wasZ = by >= 0 && own[cell] !== ZOM && S.z && rad[cell] === 0 && zNear(cell); const x = cell % W, y = cell / W | 0, r = Math.round((big || 7) * U), hit = {}; if (!big) S.nukes++;
     for (let b = -r; b <= r; b++) for (let a = -r; a <= r; a++) { const j = (y + b) * W + x + a; if (a * a + b * b > r * r * rnd(.75, 1.1) || own[j] === undefined || own[j] === SEA) continue; if (!rad[j]) radL.push(j); rad[j] = 255; hit[own[j]] = (hit[own[j]] || 0) + 1; ev.push({ k: 'flip', i: j }); }
     let dead = 0; for (const c of S.cities) { const d = Math.hypot(c.cell % W - x, (c.cell / W | 0) - y); if (d < r) { const k = c.pop * 1e3 * (1 - d / r * .7) * rnd(.3, .55), V = C[own[c.cell]]; c.hp = Math.min(c.hp, .05 + d / r * .5); c.pop = Math.max(1, c.pop - k / 1e3); V.pop = Math.max(.001, V.pop - k / 1e6); V.civ += k; dead += k; } }
     for (const id in hit) { const T = C[id], s = Math.min(.5, hit[id] / (T.cells + 1) + .025); T.troops *= 1 - s; T.tanks *= 1 - s; T.arty *= 1 - s; T.planes *= 1 - s; T.exh = Math.min(100, T.exh + 9); T.stab = Math.max(3, T.stab - 7); }
     S.civ += dead; const t = own[cell]; ev.push({ k: 'nuke', cell }); const cn = nearCity(cell, 7);
-    news('nuke', `Ядерный взрыв${cn >= 0 ? ': ' + S.cities[cn].name : ''}. Погибло около ${fmt(dead)} человек`, by >= 0 ? [by, t] : [t], cell);
-    if (by >= 0 && t !== by) { for (const z of C) if (z.id !== by && z.alive) addRel(by, z.id, z.id === t ? -100 : -22); retaliate(t, by); }
+    news('nuke', `${big ? 'Удар метеорита' : 'Ядерный взрыв'}${cn >= 0 ? ': ' + S.cities[cn].name : ''}. Погибло около ${fmt(dead)} человек`, (by >= 0 ? [by, t] : [t]).filter(i => i < SEA), cell);
+    if (by >= 0 && t !== by && !wasZ && t < ZOM) { for (const z of C) if (z.id !== by && z.alive) addRel(by, z.id, z.id === t ? -100 : -22); retaliate(t, by); }
   }
   function retaliate(t, by) {
     if (by < 0 || !C[by].alive) return; const go = (z, p) => { const c = C[z]; if (c.nukes >= 1 && !c.out && z !== S.me && R() < p && (c.rt || 0) < S.t) { c.rt = S.t + 3; at(rnd(.2, .8), 'salvo', [z, by, Math.ceil(Math.min(6, c.nukes * .04 + 1))]); } };
@@ -298,7 +303,7 @@ const Sim = (() => {
     un: ([wid]) => { const w = S.wars.find(w => w.id === wid); if (!w) return; const [a, b] = [w.a[0], w.b[0]]; let y = 0, n = 0, ab = 0; for (const z of C) { if (!z.alive || z.id === a) continue; const v = getRel(z.id, b) - getRel(z.id, a) * .8 + rnd(-22, 22); if (v > -2) y++; else if (v < -38) n++; else ab++; } news('dip', `Генассамблея ООН: осудить агрессию (${C[a].name}) — за ${y}, против ${n}, воздержались ${ab}`, [a, b]); if (y > n * 3) for (const z of C) if (z.id !== a && getRel(z.id, b) > 15) addRel(z.id, a, -4); }
   };
   function arrive(f) {
-    if (f.kind === 'drone' || f.kind === 'miss' || f.kind === 'nuke') return impact(f);
+    if (f.kind === 'meteor') return nuke(f.to, -1, 13); if (f.kind === 'drone' || f.kind === 'miss' || f.kind === 'nuke') return impact(f);
     const c = C[f.d], z = C[f.o];
     if (f.kind === 'aid') { // помощь дошла
       if (!c.alive) return; if (f.type === 'human') { c.cash += f.v; c.exh = Math.max(0, c.exh - 1.2); c.stab = Math.min(95, c.stab + 1.6); } else if (f.type === 'money') c.cash += f.v; else for (const k in f.v) c[k] += f.v[k]; c.pw = power(c); ev.push({ k: 'aid', cell: f.to }); return;
@@ -352,11 +357,11 @@ const Sim = (() => {
     return r.sort((x, y) => y[1] * C[y[0]].pw - x[1] * C[x[0]].pw).slice(0, 4);
   }
   function declare(a, b, goal) {
-    if (a === b || eq[a * Q + b] || !C[a].alive || !C[b].alive || fr[a * Q + b]) return false; const A = C[a], B = C[b];
+    if (a === ZOM || b === ZOM || a === b || eq[a * Q + b] || !C[a].alive || !C[b].alive || fr[a * Q + b]) return false; const A = C[a], B = C[b];
     if (!goal) goal = A.cells * .8 > B.cells && A.aggr >= 5 ? (R() < .55 ? 'annex' : 'puppet') : A.tech > 75 && !nbr[a].includes(b) ? 'regime' : 'regions';
-    const shock = outrage(a, b, goal), gs = guards(a, b, goal); A._sh = S.t + 30; if (B.lord === a) B.lord = -1; if (A.lord === b) A.lord = -1; setAlly(a, b, 0); setRel(a, b, -100);
+    const roy = S.mode === 'royale', shock = roy ? .3 : outrage(a, b, goal), gs = roy ? [] : guards(a, b, goal); if (roy) goal = 'annex'; A._sh = S.t + 30; if (B.lord === a) B.lord = -1; if (A.lord === b) A.lord = -1; setAlly(a, b, 0); setRel(a, b, -100);
     const w = { id: S.wid++, name: `${A.name} — ${B.name}`, a: [a], b: [b], t: S.t, da: 0, db: 0, goal, sh: shock, ca: B.legal }; S.wars.push(w); rebuild(); for (const c of [A, B]) if (c.id !== S.me) { c.stance = c === A ? 2 : 1; } B.stab = Math.min(95, B.stab + 12); if (b === S.me) B.mob = Math.max(B.mob, 2); // на страну игрока напали: общая мобилизация сразу
-    news('war', `ВОЙНА! ${A.name} начинает вторжение: ${B.name}. Цель: ${GOAL[goal]}`, [a, b], capCell(B)); ev.push({ k: 'war', a, b });
+    news('war', `ВОЙНА! ${A.name} начинает вторжение: ${B.name}. Цель: ${GOAL[goal]}`, [a, b], capCell(B)); ev.push({ k: 'war', a, b }); if (roy) { components(); return w; }
     for (const z of C) {
       if (!z.alive || z.id === a || z.id === b) continue; const zd = ally[z.id * Q + b], za = ally[z.id * Q + a], i = z.id;
       if (z.lord === b || B.lord === i) at(rnd(.3, 1.5), 'call', [i, w.id, 'b', 100]); else if (z.lord === a || A.lord === i) at(rnd(.5, 2), 'call', [i, w.id, 'a', 100]);
@@ -390,7 +395,7 @@ const Sim = (() => {
   function pactChance(a, b) { if (eq[a * Q + b]) return 0; const r = getRel(a, b); return clamp((r - 35) / 60 + (foes(a).length ? -.35 : 0) + Math.min(.2, C[a].pw / (C[b].pw + 1) * .05), 0, .97); }
 
   // ---------- мир ----------
-  function condemn(V, L, term) { // захват почти никто не признаёт
+  function condemn(V, L, term) { if (S.mode === 'royale') return; // захват почти никто не признаёт
     let n = 0; for (const z of C) { if (!z.alive || z.id === V || z.id === L || ally[z.id * Q + V] > 60) continue; addRel(z.id, V, term === 'annex' ? -16 : -8); if (getRel(z.id, V) < 5 && z.gdp > 15 && z.id !== S.me && R() < .6) { S.sanc[z.id + '>' + V] = 1; n++; } } if (n > 3) news('sanc', `Захват не признан: против страны ${C[V].name} новые санкции, участников ${n}`, [V, L]); S.occ.push({ id: L, by: V, t: S.t });
   }
   // Вся земля занята — страны больше нет, даже если её союзники ещё воюют
@@ -433,12 +438,12 @@ const Sim = (() => {
     news('peace', nm + `. Погибло солдат: ${fmt(w.da + w.db)}`, ws ? [V, L] : [w.a[0], w.b[0]], capCell(C[L >= 0 ? L : w.b[0]])); neighbors(); ev.push({ k: 'part', ids: [...w.a, ...w.b, ...(L >= 0 ? [L, V] : [])] });
     if (win === 'a' && w.goal !== 'free' && (term === 'annex' || term === 'regions' || term === 'puppet')) condemn(V, L, term); S.prompts = S.prompts.filter(p => p.w !== w.id);
   }
-  function kill(id, by) { const c = C[id]; c.alive = false; c.troops = 0; c.pw = 0; if (by >= 0) { const A = C[by]; for (const k of ['tanks', 'arty', 'planes', 'ships', 'ad', 'miss', 'nukes', 'drones']) { A[k] += c[k] * .25; c[k] = 0; } } for (const w of S.wars.slice()) for (const s of [w.a, w.b]) if (s.includes(id)) { s.splice(s.indexOf(id), 1); if (!s.length) { S.wars.splice(S.wars.indexOf(w), 1); } } for (const k in S.sanc) if (k.split('>').includes('' + id)) delete S.sanc[k]; rebuild(); if (id === S.me) S.prompts.push({ type: 'dead', by }); }
+  function kill(id, by) { const c = C[id]; c.alive = false; c.troops = 0; c.pw = 0; if (by >= 0) { const A = C[by]; if (S.mode === 'royale') { A.base += c.base * .5; A.troops += c.base * .3; A.stab = Math.min(90, A.stab + 14); A.exh *= .4; } if (id === S.fav) news('war', `Твой фаворит выбыл: ${c.name}`, [id]); for (const k of ['tanks', 'arty', 'planes', 'ships', 'ad', 'miss', 'nukes', 'drones']) { A[k] += c[k] * .25; c[k] = 0; } } for (const w of S.wars.slice()) for (const s of [w.a, w.b]) if (s.includes(id)) { s.splice(s.indexOf(id), 1); if (!s.length) { S.wars.splice(S.wars.indexOf(w), 1); } } for (const k in S.sanc) if (k.split('>').includes('' + id)) delete S.sanc[k]; rebuild(); if (id === S.me) S.prompts.push({ type: 'dead', by }); }
   function leave(id, w, winner) { // младший участник выходит из войны
     const s = w.a.includes(id) ? w.a : w.b, en = s === w.a ? w.b : w.a, inE = new Uint8Array(Q); en.forEach(i => inE[i] = 1); s.splice(s.indexOf(id), 1); for (const i of ALAND) if (legal[i] === id && inE[own[i]] || own[i] === id && inE[legal[i]]) legal[i] = own[i];
     rebuild(); recount(); for (const e of en) S.truce[frontKey(id, e)] = S.t + 500; C[id].exh *= .6; news('peace', `${C[id].name} выходит из войны`, [id], capCell(C[id])); if (!C[id].legal) kill(id, winner); else fixCap(C[id]); neighbors(); ev.push({ k: 'part', ids: [id, ...en] });
   }
-  function aiTerm(w, win) { const V = C[win === 'a' ? w.a[0] : w.b[0]], L = C[win === 'a' ? w.b[0] : w.a[0]]; if (lost(L) > .55) return 'annex'; // что занято, то занято
+  function aiTerm(w, win) { if (S.mode === 'royale') return 'annex'; const V = C[win === 'a' ? w.a[0] : w.b[0]], L = C[win === 'a' ? w.b[0] : w.a[0]]; if (lost(L) > .55) return 'annex'; // что занято, то занято
     if (lost(L) > .02) return 'regions';
     if (win === 'a') return w.goal === 'free' ? 'regions' : w.goal === 'annex' && L.pop > V.pop * 1.2 ? 'puppet' : w.goal; if (w.goal === 'free') return 'annex'; return V.aggr >= 6 && L.cells < V.cells * .5 && R() < .4 ? 'annex' : V.pw > L.pw * .5 && R() < .35 ? 'regions' : 'regime'; }
   function politics() {
@@ -455,6 +460,7 @@ const Sim = (() => {
         news('peace', `${c.name}: капитуляция`, [id, V], capCell(c)); endWar(w, aiTerm(w, wk), wk);
       }
       if (S.wars.includes(w) && w.a[0] !== S.me && (w.sh || 0) > .7 && age > 25 && R() < .008 + Math.max(0, 50 - C[w.a[0]].stab) * .0015) { news('peace', `${C[w.a[0]].name} прекращает войну: дома протесты, денег и друзей не осталось. Занятое остаётся за ней`, [w.a[0], w.b[0]], capCell(C[w.b[0]])); endWar(w, 'freeze', null); continue; }
+      if (S.mode === 'royale') { if (S.wars.includes(w) && age > 50) { const l = sidePw(w.a) < sidePw(w.b) ? w.a : w.b; for (const i of l) C[i].exh = Math.min(100, C[i].exh + 1.2); if (age > 130 && l[0] !== S.me && (l === w.a ? w.b : w.a)[0] !== S.me) { news('peace', `${C[l[0]].name} больше не может воевать`, [l[0]]); endWar(w, 'annex', l === w.a ? 'b' : 'a');} } continue; } // ничьих не бывает
       if (!S.wars.includes(w) || age < 45) continue; const A = C[w.a[0]], B = C[w.b[0]], pa = sidePw(w.a), pb = sidePw(w.b), ex = (A.exh + B.exh) / 200, noF = !Object.values(S.fronts).some(f => f.len && (w.a.includes(f.a) && w.b.includes(f.b) || w.b.includes(f.a) && w.a.includes(f.b)));
       let p = age < 150 ? 0 : .0008 + ex * ex * .03; if (noF && age > 90) p += .012; if (A.exh > 45 && pa < pb * .8) p += .015; if (R() < p) { const occ = lost(B) > .015 || lost(A) > .015, term = occ ? 'freeze' : 'white'; if (A.id === S.me || B.id === S.me) { if (!S.prompts.some(q => q.w === w.id) && (w.no || 0) < S.t) { S.prompts.push({ type: 'offer', w: w.id, term, foe: A.id === S.me ? B.id : A.id }); w.no = S.t + 60; } } else endWar(w, term, null); }
     }
@@ -480,6 +486,7 @@ const Sim = (() => {
         const hasF = Object.values(S.fronts).some(f => f.len && (f.a === id || f.b === id || f.sup?.some(s => s[0] === id))); if (!hasF || R() < .03) { const e = es.filter(e => C[e].cells && c.pw > C[e].pw * .55).sort((a, b) => C[a].pw - C[b].pw)[0]; if (e !== undefined && (ws.some(w => w.a.includes(id)) || c.pw > C[e].pw * 1.2)) { let b = -1, bd = 1e9, hc = capCell(c), n = 0; for (let q = R() * 5 | 0; q < COAST.length; q += 5) { const i = COAST[q]; if (own[i] !== e) continue; const d = km(i, hc) * rnd(.8, 1.4); if (d < bd) { bd = d; b = i; } n++; } if (b < 0) { const t = targets(e, 6); if (t.length) b = pick(t).cell; } if (b >= 0) landing(id, b); } }
       }
     }
+    if (S.mode === 'royale') return royale();
     for (const w of S.wars) { // помощь и вмешательство
       for (const [d, a, dfn] of [[w.b[0], w.a[0], true], [w.a[0], w.b[0], false]]) {
         const T = C[d]; if (!T.alive || w.goal === 'free' && dfn) continue; const z = pick(big), i = z.id; if (i === S.me || i === d || i === a || eq[i * Q + d] || z.cool || R() > .55) continue; const rd = getRel(i, d), ra = getRel(i, a);
@@ -489,7 +496,7 @@ const Sim = (() => {
       }
     }
     for (const c of C) if (c.alive && warOn[c.id] && nbr[c.id].length && (lost(c) > .008 || c.exh > 20 && c.econ < .9) && R() < .12) { const t = C[pick(nbr[c.id])]; if (!t.alive || eq[c.id * Q + t.id]) continue; const n = Math.min(c.pop * .0025, .15) * rnd(.3, 1); c.pop -= n; c.ref += n * 1e6; t.pop += n; fly('ref', capCell(c), capCell(t), 3, { o: c.id, d: t.id, n }); if (R() < .12) news('inner', `Беженцы: ${C[c.id].name} → ${t.name}, ${fmt(n * 1e6)} человек`, [c.id, t.id], capCell(t)); }
-    const pr = [0, .006, .02, .09][S.tension]; occupation(); elections(); if (R() < pr) spark(); if (R() < .012) incident();
+    const pr = [0, .006, .02, .09][S.tension]; occupation(); if (!S.z) elections(); if (R() < pr * (S.z ? .15 : 1)) spark(); if (R() < .012) incident();
   }
   function offensive(id) { // рывок на месяц: ударная группировка у одного из городов
     const c = C[id], f = Object.values(S.fronts).filter(f => f.len && (f.a === id || f.b === id)).sort(() => R() - .5)[0]; if (!f) return false; const e = f.a === id ? f.b : f.a; c._sh = S.t + 30; c.stance = 2; if (id !== S.me || c.focus < 0) { let b = -1, bd = 1e9; const ts = targets(e, 30); for (let q = 0; q < 40 && nF; q++) { const i = fc[R() * nF | 0]; if (own[i] !== e || fa[q] === undefined) continue; for (const t of ts) { const d = km(t.cell, i) * rnd(.7, 1.6); if (d < bd) { bd = d; b = t.cell; } } } c.focus = b; }
@@ -512,21 +519,69 @@ const Sim = (() => {
       const ratio = a.pw / (B.pw + .5), sc = (15 - r) / 100 * a.aggr / 5 * clamp(ratio - .8, 0, 2.2) / (1 + deter(a.id, b) / a.pw * 2.2) * (B.nukes ? .06 : 1) * rnd(.4, 1.6) * (b === S.me ? .7 : 1); if (sc > .16 && (!best || sc > best[2])) best = [a.id, b, sc]; } } if (best) declare(best[0], best[1]);
   }
 
+  function royale() {
+    const al = C.filter(c => c.alive); if (al.length === 1) { if (!S.done) { S.done = 1; news('peace', `${al[0].name} побеждает в королевской битве!`, [al[0].id], capCell(al[0])); S.prompts.push({ type: 'champ', who: al[0].id }); } return; }
+    for (let t = 0; t < 3 && S.wars.length < Math.min(16, Math.ceil(al.length / 2.2)); t++) {
+      const a = pick(al); if (a.id === S.me || warOn[a.id] || a.exh > 60 && al.length > 12) continue; let cand = nbr[a.id].filter(i => C[i].alive && !(eq[a.id * Q + i])); if (!cand.length || R() < .08) cand = al.filter(c => c !== a).sort((x, y) => km(capCell(a), capCell(x)) - km(capCell(a), capCell(y))).slice(0, 4).map(c => c.id);
+      cand = cand.filter(i => C[i].pw < a.pw * 1.6 || al.length < 8); if (!cand.length) continue; declare(a.id, cand.sort((x, y) => C[x].pw * rnd(.4, 1.6) - C[y].pw * rnd(.4, 1.6))[0], 'annex');
+    }
+  }
+  // Зомби: заражают соседние клетки. Чем плотнее армия на границе с ордой, тем хуже им идёт
+  const zl = []; let zFull = true; const zin = new Uint8Array(N), zlen = new Float64Array(NC), zstr = new Float64Array(NC), zgot = new Float64Array(NC);
+  const zadd = i => { if (!zin[i] && own[i] === ZOM && !edge[i]) { zin[i] = 1; zl.push(i); } };
+  function assign(i, n) { // клетка целиком переходит к n
+    const o = own[i], l = legal[i]; if (o === n && l === n) return; C[o].cells--; C[l].legal--; if (o === l) C[o].core--; own[i] = legal[i] = n; C[n].cells++; C[n].legal++; C[n].core++; ev.push({ k: 'flip', i }); touch(i); for (let d = 0; d < 4; d++) { const j = i + D4[d]; if (own[j] !== SEA) { touch(j); zadd(j); } } zadd(i);
+  }
+  function infect(i) { const l = legal[i], ct = cityIx[i]; zgot[l]++; assign(i, ZOM); if (ct >= 0) { const c = S.cities[ct]; c.hp = Math.min(c.hp, .3); if (c.pop > 700 || c.cap) news('zombie', `${c.name}: город захвачен зомби`, [l], c.cell); } }
+  function outbreak(cell, r = 5) { // нулевой пациент
+    if (own[cell] === SEA) return 'Нужна суша'; const first = !S.z; if (first) { S.z = { t: S.t, h: 3, cure: 0, dead: 0, mut: 0 }; C[ZOM].name = 'Зомби'; } const o = own[cell]; S.z.rush = S.t + 25; const x = cell % W, y = cell / W | 0, k = Math.round(r * U); if (cityIx[cell] >= 0) C[ZOM].cap = cityIx[cell]; else { const n = nearCity(cell, 400); if (n >= 0) C[ZOM].cap = n; }
+    for (let b = -k; b <= k; b++) for (let a = -k; a <= k; a++) { const j = (y + b) * W + x + a; if (a * a + b * b <= k * k && own[j] !== undefined && own[j] !== SEA && own[j] !== ZOM && !edge[j]) infect(j); }
+    const n = nearCity(cell, 20); news('zombie', `${first ? 'ЗОМБИ-ВИРУС! Первая вспышка' : 'Новая вспышка вируса'}: ${n >= 0 ? S.cities[n].name + ', ' : ''}${C[o]?.name ?? ''}`, o === ZOM ? [] : [o], cell); ev.push({ k: 'boom', cell, r: 4 }); return '';
+  }
+  function zombies() {
+    const z = S.z; if (zFull) { zFull = false; for (const i of zl) zin[i] = 0; zl.length = 0; for (const i of LAND) if (own[i] === ZOM) for (let d = 0; d < 4; d++) if (own[i + D4[d]] !== ZOM && own[i + D4[d]] !== SEA) { zadd(i); break; } }
+    const rush = z.rush > S.t ? 5 : 1, H0 = z.h * rush; zlen.fill(0);
+    for (let q = 0; q < zl.length; q++) {
+      const i = zl[q]; let n = 0, j = -1; if (own[i] === ZOM) for (let d = 0; d < 4; d++) { const k = i + D4[d], o = own[k]; if (o !== ZOM && o !== SEA) { n++; zlen[o]++; if (j < 0 || R() < 1 / n) j = k; } }
+      if (!n) { zin[i] = 0; zl[q--] = zl[zl.length - 1]; zl.pop(); continue; } if (edge[j]) continue;
+      const o = own[j], str = zstr[o] || 1, p = H0 / (H0 + str), hard = (ter[j] & 7) === 3 ? .5 : cityIx[j] >= 0 ? .4 : 1; let zn = 0; for (let d = 0; d < 4; d++) if (own[j + D4[d]] === ZOM) zn++;
+      if (R() < .42 * p * hard * (.35 + .4 * zn) * (rad[j] ? .15 : 1)) infect(j); else if (R() < .3 * (1 - p) * (.35 + .35 * n) && p < .75) assign(i, o);
+    }
+  }
+  function zombieDay() {
+    const z = S.z, Z = C[ZOM]; for (const c of C) { if (!c.alive) continue; const k = c.id; zstr[k] = c.pw * (warOn[k] ? .45 : 1) / (zlen[k] / U + 4) * 1.1;
+      if (zgot[k]) { const f = zgot[k] / (c.legal + zgot[k]), d = c.pop * f * .8; c.pop = Math.max(.0005, c.pop - d); c.gdp = Math.max(.001, c.gdp * (1 - f)); z.dead += d; S.civ += d * 1e6; c.civ += d * 1e6; c.exh = Math.min(100, c.exh + f * 30); zgot[k] = 0; if (c.legal > 0 && own[capCell(c)] !== k && !warOn[k]) fixCap(c); }
+      if (zlen[k]) { c.troops = Math.max(.05, c.troops - zlen[k] / U * .0025 * z.h / (z.h + zstr[k])); if (k !== S.me) c.mob = Math.max(c.mob, c.legal && zlen[k] > 0 ? 2 : 0); if (c.miss > 10 && R() < .12) { const i = pick(zl); if (i !== undefined) { const f = strikeFrom(k, i, 'miss'); if (f >= 0) { c.miss -= 6; fly('miss', f, i, .7, { o: k, n: 6 }); } } } }
+      if (!c.legal) { for (const i of ALAND) if (own[i] === k) { own[i] = legal[i]; } news('zombie', `${c.name}: страна съедена`, [k], capCell(c)); kill(k, -1); recount(); } }
+    let w = 0, al = 0; for (const c of C) if (c.alive) { w += c.gdp0 * c.econ; al++; } z.w0 ||= w; if (z.cure < 100) { z.h += .055; z.cure += .2 * Math.min(1.3, w / z.w0) + (z.fund || 0); z.fund = (z.fund || 0) * .9; if (z.cure >= 100) { z.cure = 100; news('zombie', 'ЛЕКАРСТВО НАЙДЕНО! Орда слабеет, человечество идёт в наступление', []); } } else { z.rush = 0; z.h = Math.max(.15, z.h * .965); }
+    const part = Z.cells / ALAND.length; if (z.cure < 100 && Math.floor(S.t - z.t) % 75 === 74) { z.mut++; z.h *= 1.18; news('zombie', `Вирус мутировал: зомби стали ${pick(['быстрее', 'сильнее', 'умнее', 'живучее'])}. Стадия ${z.mut + 1}`, []); }
+    if (z.cure < 100 && R() < .004 + part * .05) { const c = pick(S.cities.filter(c => own[c.cell] !== ZOM && c.pop > 100)); if (c) { const old = z.rush; outbreak(c.cell, 2); z.rush = Math.max(old || 0, S.t + 10); } }
+    if (Math.floor(S.t) % 12 === 0) ev.push({ k: 'part', ids: [ZOM, ...C.filter(c => c.alive && zlen[c.id]).map(c => c.id)] });
+    if (!Z.cells) { news('peace', `Человечество победило зомби. Погибло ${fmt(z.dead * 1e6)}`, []); S.prompts.push({ type: 'zend', win: 1, dead: z.dead, days: Math.floor(S.t - z.t), al }); S.z = null; neighbors(); } else if (!al) { S.prompts.push({ type: 'zend', win: 0, dead: z.dead, days: Math.floor(S.t - z.t), al }); S.z = null; }
+  }
+  function cleanse(cell, r, by) { const x = cell % W, y = cell / W | 0, k = Math.round(r * U); for (let b = -k; b <= k; b++) for (let a = -k; a <= k; a++) { const j = (y + b) * W + x + a; if (a * a + b * b <= k * k && own[j] === ZOM && !edge[j]) assign(j, C[orig[j]].alive ? orig[j] : by); } }
+  function meteor(cell) { const x = Math.min(W - 2, cell % W + 170 * U | 0), y = Math.max(1, (cell / W | 0) - 210 * U | 0); fly('meteor', y * W + x, cell, 1.6, { o: -1, n: 1 }); news('nuke', 'Метеорит летит к Земле!', [], cell); }
+  function quake(cell) {
+    const x = cell % W, y = cell / W | 0; let dead = 0; for (const c of S.cities) { const d = Math.hypot(c.cell % W - x, (c.cell / W | 0) - y) / U; if (d > 16 || own[c.cell] === ZOM) continue; const f = 1 - d / 16, k = c.pop * 1e3 * f * rnd(.01, .06), V = C[own[c.cell]]; c.hp = Math.max(.05, c.hp - f * rnd(.4, .9)); V.pop = Math.max(.001, V.pop - k / 1e6); V.civ += k; V.stab = Math.max(5, V.stab - 6 * f); dead += k; ev.push({ k: 'strike', cell: c.cell, hits: 4, n: 4, kind: 'miss' }); }
+    S.civ += dead; const n = nearCity(cell, 20); ev.push({ k: 'quake', cell }); news('inner', `Землетрясение${n >= 0 ? ': ' + S.cities[n].name : ''}. Погибло ${fmt(dead)}`, own[cell] === SEA || own[cell] === ZOM ? [] : [own[cell]], cell);
+  }
+  function worldWar() { const A = [['RUS', 'POL'], ['CHN', 'TWN'], ['PRK', 'KOR'], ['IRN', 'ISR']]; for (const [a, b] of A) { const w = declare(ix[a], ix[b], 'annex'); if (w) { w.sh = .3; } } for (const c of ['RUS', 'CHN', 'PRK', 'IRN']) for (const d of ['RUS', 'CHN', 'PRK', 'IRN']) if (c !== d) { setAlly(ix[c], ix[d], 85); setRel(ix[c], ix[d], 70); } for (const w of S.wars.slice()) { for (const c of ['RUS', 'CHN', 'PRK', 'IRN', 'BLR']) if (R() < .75 && !w.a.includes(ix[c]) && ix[c] !== S.me) joinWar(ix[c], w, 'a'); if (ix.USA !== S.me) joinWar(ix.USA, w, 'b'); } news('war', 'ТРЕТЬЯ МИРОВАЯ. Восток против Запада, фронты по всей планете', []); }
+
   // ---------- шаг ----------
   function step() {
     S.t += .25; S.phase = (S.phase + 1) % 4;
     for (let i = S.flights.length - 1; i >= 0; i--) if (S.flights[i].t1 <= S.t) { const f = S.flights[i]; S.flights.splice(i, 1); arrive(f); }
     for (let i = S.sched.length - 1; i >= 0; i--) if (S.sched[i].d <= S.t) { const q = S.sched[i]; S.sched.splice(i, 1); FN[q.fn](q.a); }
-    if (S.wars.length) front(); else nF = 0;
-    if (S.phase === 0) { if (S.wars.length) { if (Math.floor(S.t) % 5 === 0) components(); casualties(); } economy(); politics(); ai(); if (S.nukes && Math.floor(S.t) % 3 === 0) { let n = 0; for (const i of radL) { if (!rad[i]) continue; if (--rad[i]) radL[n++] = i; if (!(rad[i] % 32)) ev.push({ k: 'flip', i }); } radL.length = n; } }
+    if (S.wars.length) front(); else nF = 0; if (S.z) zombies();
+    if (S.phase === 0) { if (S.wars.length) { if (Math.floor(S.t) % 5 === 0) components(); casualties(); } economy(); if (S.z) zombieDay(); politics(); ai(); if (S.nukes && Math.floor(S.t) % 3 === 0) { let n = 0; for (const i of radL) { if (!rad[i]) continue; if (--rad[i]) radL[n++] = i; if (!(rad[i] % 32)) ev.push({ k: 'flip', i }); } radL.length = n; } }
   }
   const drain = () => { const e = ev; ev = []; return e; };
   function save() { const { ...s } = S; return JSON.stringify({ v: 2, W, s, own: rle(own), legal: rle(legal), rad: rle(rad), rel: rle(Uint8Array.from(rel, v => v + 128)), ally: rle(ally) }); }
-  function load(txt) { const o = JSON.parse(txt); if (o.v !== 2 || o.W !== W) throw Error('версия'); S = o.s; C = S.c; S.occ ||= []; unrle(o.own, own); unrle(o.legal, legal); unrle(o.rad, rad); radL = []; for (let i = 0; i < N; i++) if (rad[i]) radL.push(i); const t = unrle(o.rel, new Uint8Array(Q * Q)); for (let i = 0; i < t.length; i++) rel[i] = t[i] - 128; unrle(o.ally, ally); indexCities(); rebuild(); recount(); neighbors(); buildSea(); components(); ev = [{ k: 'full' }]; return S; }
+  function load(txt) { const o = JSON.parse(txt); if (o.v !== 2 || o.W !== W) throw Error('версия'); S = o.s; C = S.c; if (!C[ZOM]) C.push(mk(D.countries[ZOM], ZOM)); zFull = true; S.occ ||= []; unrle(o.own, own); unrle(o.legal, legal); unrle(o.rad, rad); radL = []; for (let i = 0; i < N; i++) if (rad[i]) radL.push(i); const t = unrle(o.rel, new Uint8Array(Q * Q)); for (let i = 0; i < t.length; i++) rel[i] = t[i] - 128; unrle(o.ally, ally); indexCities(); rebuild(); recount(); neighbors(); buildSea(); components(); ev = [{ k: 'full' }]; return S; }
   function fmt(n) { n = Math.max(0, n); return n >= 1e9 ? (n / 1e9).toFixed(1).replace('.', ',') + ' млрд' : n >= 1e6 ? (n / 1e6).toFixed(n < 1e7 ? 1 : 0).replace('.', ',') + ' млн' : n >= 1e4 ? Math.round(n / 1e3) + ' тыс' : n >= 1e3 ? (n / 1e3).toFixed(1).replace('.', ',') + ' тыс' : '' + Math.round(n); }
   function fmtB(b) { const s = b < 0 ? '−' : ''; b = Math.abs(b); return s + '$' + (b >= 1e3 ? (b / 1e3).toFixed(1).replace('.', ',') + ' трлн' : b >= 10 ? Math.round(b) + ' млрд' : b >= 1 ? b.toFixed(1).replace('.', ',') + ' млрд' : Math.round(b * 1e3) + ' млн'); }
   function paint(cell, r, id) { const x = cell % W, y = cell / W | 0; for (let b = -r; b <= r; b++) for (let a = -r; a <= r; a++) { const j = (y + b) * W + x + a; if (a * a + b * b > r * r || x + a < 0 || x + a >= W || own[j] === undefined || own[j] === SEA) continue; if (own[j] !== id || legal[j] !== id) { own[j] = legal[j] = id; ev.push({ k: 'flip', i: j }); } } }
-  function afterPaint() { recount(); for (const c of C) { if (c.alive && !c.legal) kill(c.id, -1); else if (!c.alive && c.legal) { c.alive = true; c.troops = c.base * .5 + 1; c.stab = 55; } } for (const c of C) if (c.alive && !warOn[c.id]) fixCap(c); neighbors(); ev.push({ k: 'full', annex: 1 }); }
-  return { U, ALAND, W, H, N, SEA, NC, Q, own, legal, orig, rad, ter, rel, ally, eq, fr, ix, ALLIANCES, GOAL, PROD, RANGE, init, step, drain, save, load, declare, joinWar, callAlly, endWar, leave, strike, landing, aid, sanction, setAlly, addRel, getRel, setRel, pactChance, give, outrage, guards, offensive, release, coup, nuke, paint, afterPaint, warsOf, foes, power, lost, expCap, km, fmt, fmtB, capCell, nearCity, strikeFrom, deter, news, truce, techM,  nbr: i => nbr[i], get S() { return S; }, get C() { return C; }, get warOn() { return warOn; }, get frontN() { return nF; }, frontCell: i => fc[i], frontAtk: i => fa[i] };
+  function afterPaint() { recount(); for (const c of C) { if (c.alive && !c.legal) kill(c.id, -1); else if (!c.alive && c.legal && c.id !== ZOM) { c.alive = true; c.troops = c.base * .5 + 1; c.stab = 55; } } for (const c of C) if (c.alive && !warOn[c.id]) fixCap(c); neighbors(); ev.push({ k: 'full', annex: 1 }); }
+  return { U, ALAND, W, H, N, SEA, NC, Q, own, legal, orig, rad, ter, rel, ally, eq, fr, ix, ALLIANCES, GOAL, PROD, RANGE, init, step, drain, save, load, declare, joinWar, callAlly, endWar, leave, strike, landing, aid, sanction, setAlly, addRel, getRel, setRel, ZOM, outbreak, meteor, quake, worldWar, pactChance, give, outrage, guards, offensive, release, coup, nuke, paint, afterPaint, warsOf, foes, power, lost, expCap, km, fmt, fmtB, capCell, nearCity, strikeFrom, deter, news, truce, techM,  nbr: i => nbr[i], get S() { return S; }, get C() { return C; }, get warOn() { return warOn; }, get frontN() { return nF; }, frontCell: i => fc[i], frontAtk: i => fa[i] };
 })();
 if (typeof module !== 'undefined') module.exports = Sim;
