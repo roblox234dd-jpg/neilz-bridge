@@ -36,7 +36,14 @@ function buildFrames(ids) { // ids — пересобрать только эт�
   }
   frames.forEach((f, i) => { if (i < f0) return; f.i = i; f.w = f.x1 - f.x0 + 1; f.h = f.y1 - f.y0 + 1; f.m = f.w > 125 ? 0 : f.w > 60 ? 1 : f.w > 28 ? 2 : 3; });
   for (const i of ALAND) if (!only || only[legal[i]]) frame[i] = comps[frame[i]].f.i;
-  labels.sort((a, b) => b.n - a.n);
+  labels.sort((a, b) => b.n - a.n); calcOcc();
+}
+// На занятой земле всегда целый флаг захватчика: он растягивается по мере продвижения
+let occ = new Map(), occT = 0;
+function calcOcc(redraw) {
+  const n = new Map(); for (let q = 0; q < ALAND.length; q++) { const i = ALAND[q], o = own[i], l = legal[i]; if (o === l) continue; const k = o * Q + l, x = i % W, y = i / W | 0; let b = n.get(k); if (!b) n.set(k, b = { x0: x, x1: x, y0: y, y1: y }); if (x < b.x0) b.x0 = x; if (x > b.x1) b.x1 = x; if (y < b.y0) b.y0 = y; if (y > b.y1) b.y1 = y; }
+  const ch = new Set(); for (const [k, b] of n) { b.w = b.x1 - b.x0 + 1; b.h = b.y1 - b.y0 + 1; b.m = b.w > 125 ? 0 : b.w > 60 ? 1 : b.w > 28 ? 2 : 3; const p = occ.get(k); if (!p || p.x0 !== b.x0 || p.y0 !== b.y0 || p.w !== b.w || p.h !== b.h) ch.add(k); }
+  occ = n; if (redraw && ch.size && mode === 'flag') for (let q = 0; q < ALAND.length; q++) { const i = ALAND[q]; if (own[i] !== legal[i] && ch.has(own[i] * Q + legal[i])) { px[i] = color(i); mark(i); } }
 }
 // ---------- покраска ----------
 const depth = new Uint8Array(N);
@@ -52,12 +59,12 @@ function color(i) {
   const o = own[i], x = i % W, y = i / W | 0;
   if (o === SEA) { const d = depth[i] < 2 ? 1 : depth[i] / U, k = d < 2 && depth[i] < 2 ? 0 : d + ((x ^ y) & 1) * 2 + (x + y & 2) < 7 ? 1 : d + ((x ^ y) & 1) * 4 < 16 ? 2 : d + ((x ^ y) & 1) * 5 < 30 ? 3 : 4; return pack(...SEAC[k]); }
   const l = legal[i], oc = l !== o; let r, G, b;
-  if (mode === 'flag') { const f = frames[frame[i]], m = mips[f.m], c = m.f[o][Math.min(m.h - 1, (y - f.y0 + .5) / f.h * m.h | 0) * m.w + Math.min(m.w - 1, (x - f.x0 + .5) / f.w * m.w | 0)]; r = c & 255; G = c >> 8 & 255; b = c >> 16 & 255; } else[r, G, b] = modeC[o];
+  if (mode === 'flag') { const f = oc && occ.get(o * Q + l) || frames[frame[i]], m = mips[f.m], c = m.f[o][clamp((y - f.y0 + .5) / f.h * m.h | 0, 0, m.h - 1) * m.w + clamp((x - f.x0 + .5) / f.w * m.w | 0, 0, m.w - 1)]; r = c & 255; G = c >> 8 & 255; b = c >> 16 & 255; } else[r, G, b] = modeC[o];
   let k = 1; const t = ter[i] & 7; if (t && t < 4) k = 1 - t * .035 - ((x * 7 + y * 13) % 5 === 0 ? .06 * t : 0) + ((x * 5 + y * 3) % 7 === 0 ? .05 * t : 0);
   if (ter[i] & 8) { r = r * .72 + 14; G = G * .72 + 34; b = b * .72 + 50; }
   const a = own[i + 1], c = own[i + W], d = own[i - 1], e = own[i - W];
   if (a !== o && a !== SEA || c !== o && c !== SEA) k *= .38; else if (a === SEA || c === SEA || d === SEA || e === SEA) k *= .74; else if (d !== o || e !== o) k *= .74;
-  if (oc) { if ((x + y) % 4 === 0) k *= .55; else k *= .9; }
+  if (oc) k *= (x + y) % 8 < 2 ? .8 : .94;
   if (rad[i]) { const q = rad[i] / 255 * .85; r = r * (1 - q) + (60 + (x * y % 3) * 20) * q; G = G * (1 - q) + (74 + (x * 3 + y) % 4 * 16) * q; b = b * (1 - q) + 40 * q; }
   return pack(clamp(r * k, 0, 255) | 0, clamp(G * k, 0, 255) | 0, clamp(b * k, 0, 255) | 0);
 }
@@ -95,7 +102,7 @@ function events() {
     else if (e.k === 'nuke') { boom(e.cell, 9, 'nuke'); shake = calm ? 0 : now + 1100; noise(2.6, 170, .5); } else if (e.k === 'aid') boom(e.cell, 1.4, 'aid');
   }
   if (full) { buildFrames(); paintAll(); units.clear(); }
-  else if (part) { buildFrames(part); const m = new Uint8Array(256); for (const i of part) m[i] = 1; for (const i of ALAND) if (m[own[i]] || m[legal[i]]) { px[i] = color(i); mark(i); } } if (nw) newsD = true;
+  else if (part) { buildFrames(part); const m = new Uint8Array(256); for (const i of part) m[i] = 1; for (const i of ALAND) if (m[own[i]] || m[legal[i]]) { px[i] = color(i); mark(i); } } if (S.wars.length && now - occT > 600) { occT = now; calcOcc(true); } if (nw) newsD = true;
 }
 function moveUnits() { // бойцы держатся линии фронта
   const L = new Map(); for (let q = 0; q < Sim.frontN; q++) { const i = Sim.frontCell(q), o = own[i], e = Sim.frontAtk(q); if (!Sim.eq[o * Q + e]) continue; const k = o * Q + e; let a = L.get(k); if (!a) L.set(k, a = []); a.push(i); }
