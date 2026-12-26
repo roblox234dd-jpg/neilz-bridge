@@ -1,14 +1,15 @@
--- Neilz Bridge 1.7.0 — Roblox Studio bridge; requires server.mjs 1.7.0.
+-- Neilz Bridge 1.8.0 — requires accompanying server.mjs 1.8.0.
+-- The Roblox Studio menu title is branding, not a claim about the runtime.
+-- MCP reports the actual Roblox Studio or Roblox Player environment.
 -- Install as a local Roblox Studio plugin (recommended), or run in the edit-mode Command Bar.
 -- This is not a StarterPlayerScripts LocalScript: normal LocalScripts lack plugin HTTP/source access.
 -- Select your MCP application, match its bridge port, then Connect.
 -- Right Shift: show/hide menu. Scroll the permission list for all seven toggles.
--- Uses Roblox Studio HttpService:RequestAsync; approve localhost access when Studio prompts.
+-- Studio uses HttpService:RequestAsync. Player requires an available executor HTTP API.
 -- Screenshots and Run scripts are disabled by default; source access is optional.
 
 -- Roblox Studio AI Bridge: provider selection and enforced permissions.
 local RunService = game:GetService("RunService")
-assert(RunService:IsStudio(), "Neilz Bridge 1.7.0 requires Roblox Studio; Roblox Player is not supported")
 local CoreGui = game:GetService("CoreGui")
 local HttpService = game:GetService("HttpService")
 local Players = game:GetService("Players")
@@ -25,11 +26,13 @@ ScreenGui.Parent = CoreGui
 local Permissions = { explorer = true, properties = true, localScripts = false, console = false, screenshots = false, runScripts = false, robloxViews = false }
 local function getEnvironment()
  return {
-  application = "Roblox Studio", isStudio = RunService:IsStudio(),
+  application = RunService:IsStudio() and "Roblox Studio" or "Roblox Player",
+  isStudio = RunService:IsStudio(),
+  executionContext = RunService:IsStudio() and "Studio" or "Player client / executor",
   mode = RunService:IsRunning() and "Play" or "Edit",
   isClient = RunService:IsClient(), isServer = RunService:IsServer(),
   placeId = game.PlaceId, gameId = game.GameId,
-  transport = "HttpService:RequestAsync", bridgeVersion = "1.7.0",
+  transport = RunService:IsStudio() and "HttpService:RequestAsync" or "Executor HTTP API", bridgeVersion = "1.8.0",
   permissions = table.clone(Permissions or {}),
   capabilities = {loadstringExposed = type(loadstring) == "function"}
  }
@@ -53,8 +56,8 @@ end
 local Frame = make("Frame", ScreenGui, { Size = UDim2.fromOffset(420,620), Position = UDim2.new(0.5,-210,0.5,-310), BackgroundColor3 = colors.bg, BorderSizePixel = 0, Active = false })
 round(Frame,18); stroke(Frame)
 make("Frame", Frame, { Position = UDim2.fromOffset(24,27), Size = UDim2.fromOffset(5,30), BackgroundColor3 = colors.accent, BorderSizePixel = 0 })
-label(Frame,"Neilz Bridge | Studio",42,22,310,28,20)
-label(Frame,"Connect your assistant to Roblox Studio",42,54,325,18,12,colors.muted)
+label(Frame,"Roblox Studio | Neilz",42,22,285,28,20)
+label(Frame,"Connect your assistant | Neilz Bridge",42,54,325,18,12,colors.muted)
 local close = make("TextButton",Frame,{Text="X",Position=UDim2.fromOffset(366,24),Size=UDim2.fromOffset(30,30),BackgroundColor3=colors.card,TextColor3=colors.muted,Font=Enum.Font.GothamBold,TextSize=13,BorderSizePixel=0})
 round(close,8); close.MouseButton1Click:Connect(function() ScreenGui:Destroy() end)
 label(Frame,"01  CHOOSE YOUR AI APP",24,94,372,18,10,colors.muted)
@@ -170,10 +173,10 @@ end
 permissionRow("explorer","Studio Explorer","View Studio instance names and hierarchy",0)
 permissionRow("properties","Studio Properties","Include supported Studio properties",56)
 permissionRow("localScripts","Studio LocalScripts","Read LocalScript source in Studio only",112)
-permissionRow("console","Studio console logs","Read recent Roblox Studio Output messages",168)
-permissionRow("screenshots","Screenshots","Capture the foreground Roblox Studio window",224)
+permissionRow("console","Studio console logs","Read this runtime console while enabled",168)
+permissionRow("screenshots","Screenshots","Capture the connected runtime window",224)
 permissionRow("runScripts","Run scripts","Studio Lua; requires available loadstring",280)
-permissionRow("robloxViews","Roblox Studio Views","Studio Play mode: mouse and gameplay keys",336)
+permissionRow("robloxViews","Roblox Studio Views","Runtime window: mouse and gameplay keys",336)
 local RequestsLabel=label(Frame,"0 requests completed",24,586,220,18,10,colors.muted)
 label(Frame,"Scroll for more",274,586,122,18,10,colors.muted)
 local ConnectionsLabel=label(Frame,"Ports 8080-9000 | AI clients: -- / 20",24,609,372,16,10,colors.muted)
@@ -217,9 +220,13 @@ local function setStatus(message, good)
     StatusLabel.TextColor3 = good and Color3.fromRGB(100, 255, 100) or Color3.fromRGB(255, 170, 100)
 end
 local function getHttpFunction()
-    return function(options)
-        return HttpService:RequestAsync(options)
+    if RunService:IsStudio() then
+        return function(options) return HttpService:RequestAsync(options) end
     end
+    if type(request) == "function" then return request end
+    if type(http_request) == "function" then return http_request end
+    if type(syn) == "table" and type(syn.request) == "function" then return syn.request end
+    error("No HTTP request API is available in this Roblox Player runtime")
 end
 local function findInstance(path)
     if path == nil or path == "" or path == "game" then return game end
@@ -261,11 +268,10 @@ local function serialize(inst, depth, budget)
     return data
 end
 local function execute(command)
-    if not RunService:IsStudio() then error("Roblox Studio is required") end
-    if command.action == "get_studio_context" then
+    if command.action == "get_runtime_context" then
         return getEnvironment()
     elseif command.action == "authorize_roblox_input" then
-        if not RunService:IsRunning() then error("Roblox Studio must be in Play mode for gameplay input") end
+        if not RunService:IsRunning() then error("Gameplay input requires a running Play session") end
         if not Permissions.robloxViews then error("Permission denied: Roblox Views is disabled") end
         if Frame.Visible then error("Hide the Bridge menu with Right Shift before Roblox Views input") end
         return {authorized=true}
@@ -276,7 +282,7 @@ local function execute(command)
     elseif command.action == "run_script" then
         if not Permissions.runScripts then error("Permission denied: Run scripts access is disabled") end
         if type(command.source)~="string" or #command.source==0 or #command.source>100000 then error("source must contain 1 to 100000 bytes") end
-        if type(loadstring)~="function" then error("Run scripts is unavailable in this Roblox Studio context: loadstring is not exposed. Use Studio tools appropriate to this context; enabling the menu permission does not grant engine capabilities.") end
+        if type(loadstring)~="function" then error("Run scripts is unavailable in this runtime: loadstring is not exposed. The menu permission does not grant engine capabilities.") end
         local code,compileError=loadstring(command.source,"AI Bridge "..command.req_id)
         if not code then error("Compilation failed: "..tostring(compileError)) end
         task.defer(function()
@@ -294,7 +300,7 @@ local function execute(command)
         for index=math.max(1,#consoleEntries-limit+1),#consoleEntries do
             table.insert(entries,consoleEntries[index])
         end
-        return { entries=entries, scope="Roblox Studio Output; captured while permission is enabled" }
+        return { entries=entries, scope="Connected runtime console; captured while permission is enabled" }
     elseif command.action == "get_explorer_tree" then
         if not Permissions.explorer then error("Permission denied: Explorer access is disabled") end
         return serialize(findInstance(command.path), 1, { count = 0 })
@@ -396,7 +402,7 @@ local function StartBridgeLoop()
             end
             local health = HttpService:JSONDecode(response.Body)
             if type(health) ~= "table" or health.bridgeListening ~= true or type(health.version) ~= "string" then error("This port is not serving the expected MCP bridge") end
-            if health.sharedProtocol~=4 then error("Update and restart the MCP server to Neilz Bridge 1.7.0") end
+            if health.sharedProtocol~=5 then error("Update and restart the MCP server to Neilz Bridge 1.8.0") end
             ConnectionsLabel.Text="Ports 8080-9000 | AI clients: "..tostring(health.connections and health.connections.active or "--").." / 20"
         end)
         if not isActive() then return end
@@ -425,7 +431,7 @@ local function StartBridgeLoop()
                         ConnectionsLabel.Text="Ports 8080-9000 | AI clients: "..tostring(health.connections and health.connections.active or "--").." / 20"
                     end
                 end
-                setStatus("Roblox Studio connected", true)
+                setStatus(getEnvironment().application.." connected", true)
                 if response.StatusCode == 200 then
                     setStatus("Processing task...", true)
                     process(HttpService:JSONDecode(response.Body), httpCall, baseUrl, isActive)
@@ -452,4 +458,4 @@ ConnectBtn.MouseButton1Click:Connect(function()
     else StartBridgeLoop() end
 end)
 ScreenGui.Destroying:Connect(function() IsConnected = false; generation += 1 end)
-print("[Neilz Bridge | Roblox Studio] Configure the actual AI client in its MCP settings. This bridge reports Studio Edit/Play context to the assistant.")
+print("[Neilz Bridge | Roblox Studio] Configure the actual AI client in its MCP settings. This bridge reports the actual runtime to the assistant; the menu title is branding.")

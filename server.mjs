@@ -1,9 +1,10 @@
-// Roblox Studio Views: Windows input only in Roblox Studio Play mode; focus checks, no OS shortcuts.
+// Windows input targets the verified Roblox Studio or Roblox Player runtime.
+// The Roblox Studio menu title is branding; MCP always reports the actual runtime.
 // Enable Roblox Views and hide the menu before input. Enable Screenshots separately to see the game.
 // Neilz Bridge MCP server — Node.js 22 or newer.
 // Install dependency beside this file: npm install @modelcontextprotocol/sdk@1.32.0
 // Codex: codex mcp add neilz-bridge -- node /absolute/path/to/server.mjs
-// Run neilz bridge.luau as a local Roblox Studio plugin or from the edit-mode Command Bar.
+// Studio: local plugin or edit-mode Command Bar. Player: requires an available executor HTTP API.
 // Default ports: 8080–9000. Maximum: 20 AI clients per shared bridge.
 // Enable permissions in the GUI. Right Shift hides/shows the menu.
 // Environment: ROBLOX_BRIDGE_PORT, ROBLOX_BRIDGE_PORT_END, ROBLOX_BRIDGE_TIMEOUT_MS.
@@ -58,7 +59,12 @@ $window = [RobloxCaptureWindow]::GetForegroundWindow()
 [uint32]$robloxProcessId = 0
 $null = [RobloxCaptureWindow]::GetWindowThreadProcessId($window, [ref]$robloxProcessId)
 $process = Get-Process -Id $robloxProcessId
-if ($process.ProcessName -notin @('RobloxStudioBeta')) { throw 'Bring the Roblox window to the foreground before requesting a screenshot.' }
+$expectedProcess = switch ($env:NEILZ_CAPTURE_APPLICATION) {
+ 'Roblox Studio' { 'RobloxStudioBeta' }
+ 'Roblox Player' { 'RobloxPlayerBeta' }
+ default { throw 'Unsupported runtime application' }
+}
+if ($process.ProcessName -ne $expectedProcess) { throw 'Bring the connected runtime window to the foreground before requesting a screenshot.' }
 if ([RobloxCaptureWindow]::IsIconic($window)) { throw 'Roblox is minimized.' }
 $rect = New-Object RobloxCaptureWindow+RECT
 $origin = New-Object RobloxCaptureWindow+POINT
@@ -87,9 +93,9 @@ try {
 }
 `;
 const execFileAsync=promisify(execFile);
-async function captureRoblox() {
+async function captureRoblox(environment) {
  if(process.platform!=='win32') throw new Error('Screenshots require Windows');
- const {stdout}=await execFileAsync('powershell.exe',['-NoProfile','-NonInteractive','-ExecutionPolicy','Bypass','-Command',captureScript],{windowsHide:true,timeout:10000,maxBuffer:8*1024*1024});
+ const {stdout}=await execFileAsync('powershell.exe',['-NoProfile','-NonInteractive','-ExecutionPolicy','Bypass','-Command',captureScript],{windowsHide:true,timeout:10000,maxBuffer:8*1024*1024,env:{...process.env,NEILZ_CAPTURE_APPLICATION:environment.application}});
  const data=stdout.trim();
  if(!/^[A-Za-z0-9+/]+={0,2}$/.test(data) || Buffer.from(data,'base64').subarray(0,8).toString('hex')!=='89504e470d0a1a0a') throw new Error('Invalid screenshot output');
  return {type:'image',mimeType:'image/png',data};
@@ -127,8 +133,13 @@ public static class NeilzInput {
 if($ValidateOnly){if([NeilzInput]::Size() -ne 40 -and [NeilzInput]::Size() -ne 28){throw 'Invalid INPUT layout'};Write-Output 'Input bindings validated; no focus or input performed';exit 0}
 $command=$env:NEILZ_INPUT_REQUEST | ConvertFrom-Json
 if($command.phase -notin @('prepare','perform')){throw 'Invalid phase'}
-$candidates=@(Get-Process -Name RobloxStudioBeta -ErrorAction SilentlyContinue | Where-Object {$_.MainWindowHandle -ne 0})
-if($candidates.Count -ne 1){throw 'Exactly one Roblox Studio window must be open; close other Roblox instances.'}
+$processName=switch ($command.application) {
+ 'Roblox Studio' { 'RobloxStudioBeta' }
+ 'Roblox Player' { 'RobloxPlayerBeta' }
+ default { throw 'Unsupported runtime application' }
+}
+$candidates=@(Get-Process -Name $processName -ErrorAction SilentlyContinue | Where-Object {$_.MainWindowHandle -ne 0})
+if($candidates.Count -ne 1){throw 'Exactly one window for the connected runtime must be open; close other instances.'}
 $target=$candidates[0]
 $window=$target.MainWindowHandle
 if($command.processId -and $target.Id -ne $command.processId){throw 'Roblox process changed; action cancelled'}
@@ -191,15 +202,15 @@ function validateRobloxInput(args) {
 let windowsInputBusy=false;
 async function runRobloxInput(args) {
  const clean=validateRobloxInput(args);
- const context=await getStudioContext();
- if(context.mode!=='Play')throw new Error('Roblox Studio must be in Play mode for gameplay input');
+ const context=await getRuntimeContext();
+ if(context.mode!=='Play')throw new Error('Gameplay input requires a running Play session');
  if(process.platform!=='win32')throw new Error('Roblox Views requires Windows');
  if(windowsInputBusy)throw new Error('An input action is already running; retry shortly');
  windowsInputBusy=true;
  try {
   const authorize=async()=>{const approval=await send('authorize_roblox_input',{});if(approval?.authorized!==true)throw new Error(approval?.error||'Roblox Views permission denied');};
   const native=async(command)=>{
-   const {stdout}=await execFileAsync('powershell.exe',['-NoProfile','-NonInteractive','-ExecutionPolicy','Bypass','-Command',inputScript],{windowsHide:true,timeout:10000,maxBuffer:1024*1024,env:{...process.env,NEILZ_INPUT_REQUEST:JSON.stringify(command)}});
+   const {stdout}=await execFileAsync('powershell.exe',['-NoProfile','-NonInteractive','-ExecutionPolicy','Bypass','-Command',inputScript],{windowsHide:true,timeout:10000,maxBuffer:1024*1024,env:{...process.env,NEILZ_INPUT_REQUEST:JSON.stringify({...command,application:context.application})}});
    return JSON.parse(stdout.trim());
   };
   await authorize();
@@ -220,7 +231,7 @@ if(!Number.isInteger(endPort)||endPort<port||endPort>65535)throw new Error('Inva
 const pending = new Map(), queue = [];
 let lastPoll = null, lastResponse = null, bridgeError = null, retryTimer = null, stopping = false;
 let lastHttpRequest = null;
-function status() { return {name:'roblox-memory-mcp',displayName:'Neilz Bridge | Roblox Studio',targetApplication:'Roblox Studio',environmentVerified:false,sharedProtocol:4,version:'1.7.0',mode:sharedUrl?'shared':'owner',bridgeListening:bridge.listening,bridgeError,retryScheduled:retryTimer !== null,url:sharedUrl||'http://127.0.0.1:'+activePort,portRange:{start:port,end:endPort},connections:{active:sessions.count,maximum:20},lastHttpRequest,clientPolling:lastPoll !== null && Date.now()-lastPoll < 10000,lastPoll:lastPoll === null ? null : new Date(lastPoll).toISOString(),lastResponse:lastResponse === null ? null : new Date(lastResponse).toISOString(),pendingRequests:pending.size}; }
+function status() { return {name:'roblox-memory-mcp',displayName:'Neilz Bridge',targetApplication:null,supportedApplications:['Roblox Studio','Roblox Player'],environmentVerified:false,sharedProtocol:5,version:'1.8.0',mode:sharedUrl?'shared':'owner',bridgeListening:bridge.listening,bridgeError,retryScheduled:retryTimer !== null,url:sharedUrl||'http://127.0.0.1:'+activePort,portRange:{start:port,end:endPort},connections:{active:sessions.count,maximum:20},lastHttpRequest,clientPolling:lastPoll !== null && Date.now()-lastPoll < 10000,lastPoll:lastPoll === null ? null : new Date(lastPoll).toISOString(),lastResponse:lastResponse === null ? null : new Date(lastResponse).toISOString(),pendingRequests:pending.size}; }
 async function sessionRequest(url,operation) {
  const response=await fetch(url+'/mcp_session',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({operation,clientId}),signal:AbortSignal.timeout(1500)});
  return {ok:response.ok,...await response.json()};
@@ -229,8 +240,8 @@ async function getStatus() {
  if(!sharedUrl) return status();
  try {
   const remote=await fetch(sharedUrl+'/health',{signal:AbortSignal.timeout(1500)}).then(r=>r.json());
-  if(remote.name!=='roblox-memory-mcp'||remote.sharedProtocol!==4) throw new Error('Shared bridge changed');
-  return {...remote,mode:'shared',localVersion:'1.7.0'};
+  if(remote.name!=='roblox-memory-mcp'||remote.sharedProtocol!==5) throw new Error('Shared bridge changed');
+  return {...remote,mode:'shared',localVersion:'1.8.0'};
  } catch(err) { return {...status(),bridgeListening:false,bridgeError:'Shared bridge unavailable: '+err.message}; }
 }
 function reply(res, code, data) { res.writeHead(code, {'Content-Type':'application/json','Cache-Control':'no-store'}); res.end(code === 204 ? undefined : JSON.stringify(data)); }
@@ -263,7 +274,7 @@ const bridge = http.createServer((req,res) => {
   }
   if(path==='/mcp_dispatch') {
    if(!sessions.renew(payload?.clientId))return reply(res,403,{error:'Registered AI session required'});
-   if(!payload || !['get_studio_context','get_explorer_tree','read_script','get_console_logs','authorize_screenshot','authorize_roblox_input','run_script'].includes(payload.action)) return reply(res,400,{error:'Unknown action'});
+   if(!payload || !['get_runtime_context','get_explorer_tree','read_script','get_console_logs','authorize_screenshot','authorize_roblox_input','run_script'].includes(payload.action)) return reply(res,400,{error:'Unknown action'});
    const args=payload.payload??{};
    if(typeof args!=='object'||args===null||Array.isArray(args)) return reply(res,400,{error:'Invalid payload'});
    // Allow only known fields: a relay cannot overwrite the queue id or action.
@@ -296,7 +307,7 @@ bridge.on('error',async err=>{
  const candidate='http://127.0.0.1:'+activePort;
  try {
   const health=await fetch(candidate+'/health',{signal:AbortSignal.timeout(1000)}).then(r=>r.json());
-  if(!stopping&&health.name==='roblox-memory-mcp'&&health.sharedProtocol===4&&health.bridgeListening===true) {
+  if(!stopping&&health.name==='roblox-memory-mcp'&&health.sharedProtocol===5&&health.bridgeListening===true) {
    const registration=await sessionRequest(candidate,'register');
    if(!registration.ok){bridgeError=registration.error||'Connection limit reached';scheduleRetry();return;}
    sharedUrl=candidate;bridgeError=null;console.error('[Bridge] Sharing existing bridge at '+candidate);scheduleRetry();return;
@@ -329,32 +340,33 @@ function sendLocal(action,payload) {
   pending.set(req_id,entry); queue.push({req_id,action,...payload});
  });
 }
-async function getStudioContext() {
- const context=await send('get_studio_context',{});
+async function getRuntimeContext() {
+ const context=await send('get_runtime_context',{});
  if(context?.error)throw new Error(context.error);
- if(context?.application!=='Roblox Studio'||context.isStudio!==true)throw new Error('Connected bridge did not confirm Roblox Studio context. Update both files to 1.7.0.');
+ const expectedApplication=context?.isStudio===true?'Roblox Studio':context?.isStudio===false?'Roblox Player':null;
+ if(!expectedApplication||context.application!==expectedApplication||!['Edit','Play'].includes(context.mode))throw new Error('Connected bridge returned inconsistent runtime metadata. Update both files to 1.8.0.');
  return context;
 }
-const server=new Server({name:'Neilz Bridge | Roblox Studio',version:'1.7.0'},{
+const server=new Server({name:'Neilz Bridge',version:'1.8.0'},{
  capabilities:{tools:{}},
- instructions:'These tools operate in the connected Roblox Studio experience. Call get_roblox_studio_context to verify Studio Edit/Play mode, place, permissions and capabilities before acting. Status alone only confirms the local MCP server, not a connected Studio session. The Luau bridge runs as a Studio plugin or edit-mode Command Bar code; an ordinary LocalScript does not grant plugin HTTP or script-source capabilities. Runtime responses include actual Studio context. run_roblox_script requires available loadstring and explicit permission; scheduling does not confirm completion. Screenshots and input target Roblox Studio on Windows; gameplay input requires Studio Play mode. Never describe Roblox Player as Studio or assume server-side execution from the tool name.'
+ instructions:'These tools operate in the connected Roblox runtime. Call get_roblox_runtime_context to read the actual application (Roblox Studio or Roblox Player), isStudio flag, mode, place, permissions and capabilities before acting. The menu title Roblox Studio is cosmetic branding and never proves the runtime is Studio. Never describe Roblox Player or an executor as Roblox Studio. Status alone only confirms the local MCP service. A Player executor runs in client context and does not imply server access or Studio capabilities. Source reading requires actual API access. Code execution requires exposed and usable loadstring plus explicit permission; scheduling is not completion. Windows screenshots and input target the verified runtime application; input requires a running Play session.'
 });
 const pathSchema={type:'string',description:'Dot-separated Studio path, e.g. Workspace or ServerScriptService.Main'};
 server.setRequestHandler(ListToolsRequestSchema,async()=>({tools:[
- {name:'get_roblox_studio_context',description:'Verifies the connected Roblox Studio environment and returns actual Edit/Play mode, place IDs, permissions and runtime capabilities.',inputSchema:{type:'object',properties:{}}},
- {name:'get_roblox_bridge_status',description:'Reports the local Roblox Studio MCP bridge startup errors and recent polling without consuming tasks. Does not by itself verify a Studio session.',inputSchema:{type:'object',properties:{}}},
- {name:'get_roblox_explorer',description:'Reads an instance tree from the connected Roblox Studio client.',inputSchema:{type:'object',properties:{path:pathSchema}}},
- {name:'read_roblox_script',description:'Reads LocalScript source through the connected Roblox Studio context. Requires Studio source access. The permission menu allows LocalScripts only.',inputSchema:{type:'object',properties:{path:pathSchema},required:['path']}},
- {name:'get_roblox_console',description:'Reads recent Roblox Studio console messages captured while Console logs permission is enabled.',inputSchema:{type:'object',properties:{limit:{type:'integer',minimum:1,maximum:100,description:'Maximum messages to return; defaults to 50'}}}},
- {name:'get_roblox_screenshot',description:'Captures the visible client area of the foreground Roblox Studio window on Windows. Requires Screenshots permission and a hidden Bridge menu. Returns a PNG image.',inputSchema:{type:'object',properties:{}}},
- {name:'run_roblox_script',description:'Schedules Lua code in the connected Roblox Studio context; this does not imply server-side execution. Unavailable when Studio does not expose loadstring. Requires Run scripts permission and loadstring. Result confirms scheduling, not completion. Enable Console logs to read completion/errors. Disabling permission prevents queued starts but cannot stop already running code.',inputSchema:{type:'object',properties:{source:{type:'string',minLength:1,maxLength:100000,description:'Luau source code to execute in the connected Roblox Studio context'}},required:['source']},annotations:{readOnlyHint:false,destructiveHint:true}},
- {name:'roblox_view_input',description:'Windows gameplay input scoped to a single Roblox Studio window in Play mode. Requires Roblox Views permission and a hidden Bridge menu. Activates Roblox, verifies focus, then moves/clicks the Windows cursor or taps a gameplay key. x/y are normalized 0..1 coordinates in the Roblox client area. Only A-Z, 0-9, Space and arrow keys; no key holds or OS shortcuts. Refuses multiple Roblox windows, lost focus and covered click targets. Submitted input does not confirm the game handled it.',inputSchema:{type:'object',properties:{operation:{type:'string',enum:['move','click','key']},x:{type:'number',minimum:0,maximum:1},y:{type:'number',minimum:0,maximum:1},button:{type:'string',enum:['left','right']},key:{type:'string',enum:Object.keys(inputKeys)}},required:['operation']},annotations:{readOnlyHint:false,destructiveHint:true}}
+ {name:'get_roblox_runtime_context',description:'Reports the actual connected environment: Roblox Studio or Roblox Player, isStudio, Edit/Play mode, place IDs, permissions and capabilities. Menu branding is not runtime evidence.',inputSchema:{type:'object',properties:{}}},
+ {name:'get_roblox_bridge_status',description:'Reports the local MCP bridge startup errors and recent polling without consuming tasks. Does not verify the runtime application; use get_roblox_runtime_context.',inputSchema:{type:'object',properties:{}}},
+ {name:'get_roblox_explorer',description:'Reads the connected runtime instance tree, within the access granted to that runtime. Responses identify the actual Studio or Player environment.',inputSchema:{type:'object',properties:{path:pathSchema}}},
+ {name:'read_roblox_script',description:'Reads LocalScript source only when the connected runtime grants actual source access. Player may deny source access; no decompilation is performed. The permission menu allows LocalScripts only.',inputSchema:{type:'object',properties:{path:pathSchema},required:['path']}},
+ {name:'get_roblox_console',description:'Reads recent connected-runtime console messages captured while Console logs permission is enabled.',inputSchema:{type:'object',properties:{limit:{type:'integer',minimum:1,maximum:100,description:'Maximum messages to return; defaults to 50'}}}},
+ {name:'get_roblox_screenshot',description:'Captures the visible client area of the foreground window matching the connected runtime application (Studio or Player) on Windows. Requires Screenshots permission and a hidden Bridge menu. Returns a PNG image.',inputSchema:{type:'object',properties:{}}},
+ {name:'run_roblox_script',description:'Schedules Lua code in the actual connected runtime; a Player executor executes on the client, not the server or Studio. Unavailable when the runtime does not expose usable loadstring. Requires Run scripts permission and loadstring. Result confirms scheduling, not completion. Enable Console logs to read completion/errors. Disabling permission prevents queued starts but cannot stop already running code.',inputSchema:{type:'object',properties:{source:{type:'string',minLength:1,maxLength:100000,description:'Luau source code to execute in the actual connected runtime context'}},required:['source']},annotations:{readOnlyHint:false,destructiveHint:true}},
+ {name:'roblox_view_input',description:'Windows gameplay input scoped to a single window matching the connected runtime (Studio or Player) during a running Play session. Requires Roblox Views permission and a hidden Bridge menu. Activates Roblox, verifies focus, then moves/clicks the Windows cursor or taps a gameplay key. x/y are normalized 0..1 coordinates in the Roblox client area. Only A-Z, 0-9, Space and arrow keys; no key holds or OS shortcuts. Refuses multiple Roblox windows, lost focus and covered click targets. Submitted input does not confirm the game handled it.',inputSchema:{type:'object',properties:{operation:{type:'string',enum:['move','click','key']},x:{type:'number',minimum:0,maximum:1},y:{type:'number',minimum:0,maximum:1},button:{type:'string',enum:['left','right']},key:{type:'string',enum:Object.keys(inputKeys)}},required:['operation']},annotations:{readOnlyHint:false,destructiveHint:true}}
 ]}));
 server.setRequestHandler(CallToolRequestSchema,async({params:{name,arguments:args={}}})=>{
  try {
   let data;
   if(name==='get_roblox_bridge_status') data=await getStatus();
-  else if(name==='get_roblox_studio_context') data=await getStudioContext();
+  else if(name==='get_roblox_runtime_context') data=await getRuntimeContext();
   else {
    if(args.path!==undefined && typeof args.path!=='string') throw new Error('path must be a string');
    if(name==='get_roblox_explorer') data=await send('get_explorer_tree',{path:args.path??'Workspace'});
@@ -365,8 +377,8 @@ server.setRequestHandler(CallToolRequestSchema,async({params:{name,arguments:arg
    else if(name==='get_roblox_screenshot') {
     const authorize=async()=>{const approval=await send('authorize_screenshot',{});if(approval?.authorized!==true) throw new Error(approval?.error||'Screenshots permission denied');};
     await authorize();
-    const environment=await getStudioContext();
-    const captured=await captureRoblox();
+    const environment=await getRuntimeContext();
+    const captured=await captureRoblox(environment);
     // Check again after capture so revoked permission never releases the image.
     await authorize();
     return {content:[{type:'text',text:JSON.stringify({environment})},captured]};
